@@ -8,7 +8,8 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
-const MONGODB_URI = process.env.MONGODB_URI || '';
+// La contraseña puede ir aparte (MONGODB_PASSWORD) y se coloca donde diga CONTRASENA
+const MONGODB_URI = (process.env.MONGODB_URI || '').replace('CONTRASENA', encodeURIComponent(process.env.MONGODB_PASSWORD || ''));
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const UPLOADS = path.join(PUBLIC, 'uploads');
