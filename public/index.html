@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De Raíz Florería</title>
+<meta name="description" content="Catálogo de De Raíz Florería. Arreglos florales y pedidos por WhatsApp.">
+<link rel="icon" type="image/png" href="/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/sitio.css">
+</head>
+<body>
+
+<div class="aviso" id="aviso" hidden></div>
+
+<header class="cabecera" id="cabecera">
+  <div class="cabecera__in">
+    <a href="#inicio" class="cabecera__logo" aria-label="Inicio">
+      <img src="/img/logo.png" alt="De Raíz Florería">
+    </a>
+    <nav class="cabecera__nav" id="nav">
+      <a href="#catalogo">Catálogo</a>
+      <a href="#galeria" data-si="galeria">Galería</a>
+      <a href="#nosotros" data-si="nosotros">Nosotros</a>
+      <a href="#contacto">Contacto</a>
+    </nav>
+    <button class="btn-pedido" id="abrirPedido" type="button">
+      Mi pedido <span class="btn-pedido__n" id="contador">0</span>
+    </button>
+  </div>
+  <div class="guirnalda" aria-hidden="true"></div>
+</header>
+
+<main>
+  <section class="portada" id="inicio">
+    <canvas id="nieve" aria-hidden="true"></canvas>
+    <div class="portada__texto">
+      <p class="sobretitulo" id="sobretitulo">Temporada navideña</p>
+      <h1 id="heroTitulo"></h1>
+      <p class="portada__parrafo" id="heroTexto"></p>
+      <a href="#catalogo" class="btn btn--solido">Ver catálogo</a>
+    </div>
+    <div class="portada__visual" id="portadaVisual">
+      <div class="arco" id="arco" hidden><img id="heroImg" alt=""></div>
+      <img class="portada__logo" id="portadaLogo" src="/img/logo.png" alt="" hidden>
+      <span class="rama rama--a" aria-hidden="true"></span>
+      <span class="rama rama--b" aria-hidden="true"></span>
+    </div>
+  </section>
+
+  <section class="seccion" id="catalogo">
+    <div class="seccion__titulo">
+      <span class="linea"></span><h2>Catálogo</h2><span class="linea"></span>
+    </div>
+    <div class="filtros" id="filtros" role="tablist"></div>
+    <div class="rejilla" id="rejilla"></div>
+    <p class="vacio" id="vacioCatalogo" hidden>Muy pronto publicaremos nuestros arreglos.</p>
+  </section>
+
+  <section class="seccion seccion--galeria" id="galeria" hidden>
+    <div class="seccion__titulo">
+      <span class="linea"></span><h2>Galería</h2><span class="linea"></span>
+    </div>
+    <div class="mosaico" id="mosaico"></div>
+  </section>
+
+  <section class="seccion seccion--nosotros" id="nosotros" hidden>
+    <div class="nosotros">
+      <img src="/img/logo.png" alt="" class="nosotros__marca">
+      <p id="nosotrosTexto"></p>
+    </div>
+  </section>
+</main>
+
+<footer class="pie" id="contacto">
+  <div class="guirnalda guirnalda--pie" aria-hidden="true"></div>
+  <div class="pie__in">
+    <img src="/img/logo-claro.png" alt="De Raíz Florería" class="pie__logo">
+    <div class="pie__datos" id="pieDatos"></div>
+  </div>
+  <p class="pie__legal">&copy; <span id="anio"></span> <span id="pieNombre"></span></p>
+</footer>
+
+<!-- Detalle de producto -->
+<dialog class="modal" id="modalProducto">
+  <button class="modal__cerrar" type="button" data-cerrar aria-label="Cerrar">&times;</button>
+  <div class="detalle">
+    <div class="detalle__fotos">
+      <div class="detalle__principal"><img id="detFoto" alt=""></div>
+      <div class="detalle__miniaturas" id="detMinis"></div>
+    </div>
+    <div class="detalle__info">
+      <p class="sobretitulo" id="detCategoria"></p>
+      <h3 id="detNombre"></h3>
+      <p class="detalle__precio" id="detPrecio"></p>
+      <p class="detalle__desc" id="detDesc"></p>
+      <div class="detalle__acciones" id="detAcciones">
+        <div class="cantidad">
+          <button type="button" id="detMenos" aria-label="Menos">&minus;</button>
+          <span id="detCant">1</span>
+          <button type="button" id="detMas" aria-label="Más">+</button>
+        </div>
+        <button class="btn btn--solido" type="button" id="detAgregar">Agregar al pedido</button>
+      </div>
+      <p class="agotado" id="detAgotado" hidden>Por ahora no está disponible.</p>
+    </div>
+  </div>
+</dialog>
+
+<!-- Pedido -->
+<div class="velo" id="velo" hidden></div>
+<aside class="pedido" id="pedido" aria-hidden="true">
+  <div class="pedido__cabeza">
+    <h3>Mi pedido</h3>
+    <button class="modal__cerrar" type="button" id="cerrarPedido" aria-label="Cerrar">&times;</button>
+  </div>
+  <div class="pedido__lista" id="pedidoLista"></div>
+  <form class="pedido__form" id="pedidoForm">
+    <div class="pedido__total"><span>Total estimado</span><strong id="pedidoTotal"></strong></div>
+    <label>Nombre<input name="nombre" autocomplete="name" required></label>
+    <label>Fecha de entrega<input name="fecha" type="date"></label>
+    <label>Mensaje para la tarjeta<textarea name="tarjeta" rows="2"></textarea></label>
+    <label>Notas<textarea name="notas" rows="2"></textarea></label>
+    <button class="btn btn--whats" type="submit" id="enviarPedido">Enviar pedido por WhatsApp</button>
+    <p class="pedido__aviso" id="sinWhats" hidden>Los pedidos en línea no están disponibles por el momento.</p>
+  </form>
+</aside>
+
+<!-- Visor de galería -->
+<dialog class="visor" id="visor">
+  <button class="modal__cerrar modal__cerrar--claro" type="button" data-cerrar aria-label="Cerrar">&times;</button>
+  <figure><img id="visorImg" alt=""><figcaption id="visorTexto"></figcaption></figure>
+</dialog>
+
+<div class="aviso-flotante" id="toast" role="status"></div>
+
+<script src="/js/adornos.js"></script>
+<script src="/js/sitio.js"></script>
+</body>
+</html>

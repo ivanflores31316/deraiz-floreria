@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: deraiz-floreria
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/catalogo
+    envVars:
+      - key: MONGODB_URI
+        sync: false

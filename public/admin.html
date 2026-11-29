@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Administración · De Raíz Florería</title>
+<link rel="icon" type="image/png" href="/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+<!-- Acceso -->
+<section class="acceso" id="acceso" hidden>
+  <form class="acceso__caja" id="accesoForm">
+    <img src="/img/logo.png" alt="De Raíz Florería">
+    <h1 id="accesoTitulo">Administración</h1>
+    <p id="accesoTexto"></p>
+    <label>Contraseña<input type="password" name="password" autocomplete="current-password" required minlength="6"></label>
+    <label id="confirmarCampo" hidden>Repite la contraseña<input type="password" name="confirmar" autocomplete="new-password"></label>
+    <button class="btn btn--solido" type="submit" id="accesoBtn">Entrar</button>
+    <p class="error" id="accesoError"></p>
+  </form>
+</section>
+
+<!-- Panel -->
+<div class="panel" id="panel" hidden>
+  <aside class="lateral">
+    <img src="/img/logo-claro.png" alt="De Raíz Florería" class="lateral__logo">
+    <nav class="lateral__nav" id="pestanas">
+      <button data-p="productos" aria-current="true">Productos</button>
+      <button data-p="categorias">Categorías</button>
+      <button data-p="galeria">Galería</button>
+      <button data-p="sitio">Página y contacto</button>
+      <button data-p="cuenta">Contraseña</button>
+    </nav>
+    <div class="lateral__pie">
+      <a href="/" target="_blank" rel="noopener">Ver sitio</a>
+      <button type="button" id="salir">Cerrar sesión</button>
+    </div>
+  </aside>
+
+  <main class="contenido">
+    <!-- Productos -->
+    <section data-seccion="productos">
+      <header class="encabezado">
+        <div><h2>Productos</h2><p id="resumenProductos"></p></div>
+        <button class="btn btn--solido" type="button" id="nuevoProducto">Nuevo producto</button>
+      </header>
+      <div class="barra">
+        <input type="search" id="buscar" placeholder="Buscar producto">
+        <select id="filtroCat"><option value="">Todas las categorías</option></select>
+      </div>
+      <div class="tabla" id="listaProductos"></div>
+      <p class="vacio" id="sinProductos" hidden>Aún no hay productos. Crea el primero con el botón «Nuevo producto».</p>
+    </section>
+
+    <!-- Categorías -->
+    <section data-seccion="categorias" hidden>
+      <header class="encabezado"><div><h2>Categorías</h2><p>Sirven para filtrar el catálogo. Usa las flechas para cambiar el orden.</p></div></header>
+      <form class="fila-form" id="formCategoria">
+        <input name="nombre" placeholder="Nombre de la categoría" required maxlength="80">
+        <button class="btn btn--solido" type="submit">Agregar</button>
+      </form>
+      <ul class="lista-simple" id="listaCategorias"></ul>
+      <p class="vacio" id="sinCategorias" hidden>Sin categorías todavía.</p>
+    </section>
+
+    <!-- Galería -->
+    <section data-seccion="galeria" hidden>
+      <header class="encabezado">
+        <div><h2>Galería</h2><p>Fotos de trabajos y eventos. Se muestran en la página principal.</p></div>
+        <label class="btn btn--solido">Subir fotos<input type="file" accept="image/*" multiple id="subirGaleria" hidden></label>
+      </header>
+      <div class="cuadricula" id="listaGaleria"></div>
+      <p class="vacio" id="sinGaleria" hidden>Aún no hay fotos en la galería.</p>
+    </section>
+
+    <!-- Sitio -->
+    <section data-seccion="sitio" hidden>
+      <header class="encabezado"><div><h2>Página y contacto</h2><p>Textos de la portada, número de WhatsApp para pedidos y datos de contacto.</p></div></header>
+      <form class="formulario" id="formSitio">
+        <fieldset>
+          <legend>Pedidos</legend>
+          <label>Número de WhatsApp
+            <input name="whatsapp" inputmode="tel" placeholder="Ej. 52 + número a 10 dígitos">
+            <small>Incluye la clave de país. Para México: 52 seguido de los 10 dígitos. Aquí llegarán los pedidos.</small>
+          </label>
+          <label>Mensaje inicial del pedido
+            <input name="mensajeWhatsapp" maxlength="300">
+          </label>
+          <button type="button" class="enlace" id="probarWhats">Probar enlace de WhatsApp</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Temporada navideña</legend>
+          <label class="interruptor"><input type="checkbox" name="navidad"><span></span>Mostrar decoración navideña</label>
+          <label>Aviso en la parte superior <small>Opcional. Solo se muestra con la decoración activa.</small>
+            <input name="avisoNavidad" maxlength="160">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Portada</legend>
+          <label>Nombre del negocio<input name="nombre" maxlength="80"></label>
+          <label>Título principal<input name="heroTitulo" maxlength="120"></label>
+          <label>Texto de la portada <small>Opcional</small><textarea name="heroTexto" rows="3" maxlength="500"></textarea></label>
+          <div class="campo-foto">
+            <span class="campo-foto__titulo">Foto de portada <small>Opcional. Si no hay foto se muestra el logotipo.</small></span>
+            <div class="campo-foto__fila">
+              <div class="campo-foto__vista" id="vistaHero"></div>
+              <div class="campo-foto__botones">
+                <label class="btn">Elegir foto<input type="file" accept="image/*" id="subirHero" hidden></label>
+                <button type="button" class="enlace" id="quitarHero">Quitar foto</button>
+              </div>
+            </div>
+          </div>
+          <label>Sobre nosotros <small>Opcional</small><textarea name="nosotros" rows="4" maxlength="1500"></textarea></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Contacto <small>Los campos vacíos no se muestran en la página.</small></legend>
+          <label>Dirección<textarea name="direccion" rows="2" maxlength="300"></textarea></label>
+          <label>Horario<textarea name="horario" rows="2" maxlength="300"></textarea></label>
+          <div class="dos">
+            <label>Instagram<input name="instagram" placeholder="usuario o enlace"></label>
+            <label>Facebook<input name="facebook" placeholder="usuario o enlace"></label>
+          </div>
+        </fieldset>
+
+        <div class="acciones-fijas"><button class="btn btn--solido" type="submit">Guardar cambios</button></div>
+      </form>
+    </section>
+
+    <!-- Cuenta -->
+    <section data-seccion="cuenta" hidden>
+      <header class="encabezado"><div><h2>Contraseña</h2></div></header>
+      <form class="formulario formulario--corto" id="formPassword">
+        <label>Contraseña actual<input type="password" name="actual" required autocomplete="current-password"></label>
+        <label>Nueva contraseña<input type="password" name="nueva" required minlength="6" autocomplete="new-password"></label>
+        <label>Repite la nueva contraseña<input type="password" name="repetir" required minlength="6" autocomplete="new-password"></label>
+        <button class="btn btn--solido" type="submit">Cambiar contraseña</button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- Editor de producto -->
+<dialog class="editor" id="editor">
+  <form id="formProducto" method="dialog">
+    <header class="editor__cabeza">
+      <h3 id="editorTitulo">Nuevo producto</h3>
+      <button type="button" class="cerrar" data-cerrar aria-label="Cerrar">&times;</button>
+    </header>
+    <div class="editor__cuerpo">
+      <div class="fotos-producto">
+        <span class="campo-foto__titulo">Fotos <small>La primera es la principal. Arrastra para ordenar.</small></span>
+        <div class="fotos-producto__lista" id="fotosProducto"></div>
+        <label class="soltar" id="soltarFotos">
+          <input type="file" accept="image/*" multiple id="subirFotos" hidden>
+          <span>Agregar fotos</span>
+          <small>o arrástralas aquí</small>
+        </label>
+      </div>
+      <div class="formulario">
+        <label>Nombre<input name="nombre" required maxlength="120"></label>
+        <div class="dos">
+          <label>Precio (MXN) <small>Vacío = a consultar</small><input name="precio" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>Categoría<select name="categoria"></select></label>
+        </div>
+        <label>Descripción<textarea name="descripcion" rows="5" maxlength="2000"></textarea></label>
+        <div class="opciones">
+          <label class="interruptor"><input type="checkbox" name="visible"><span></span>Visible en el catálogo</label>
+          <label class="interruptor"><input type="checkbox" name="disponible"><span></span>Disponible</label>
+          <label class="interruptor"><input type="checkbox" name="destacado"><span></span>Destacado</label>
+          <label class="interruptor"><input type="checkbox" name="temporada"><span></span>De temporada navideña</label>
+        </div>
+      </div>
+    </div>
+    <footer class="editor__pie">
+      <button type="button" class="enlace enlace--peligro" id="borrarProducto">Eliminar producto</button>
+      <span class="espacio"></span>
+      <button type="button" class="btn" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--solido" id="guardarProducto">Guardar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="confirmar" id="confirmar">
+  <p id="confirmarTexto"></p>
+  <div><button class="btn" type="button" id="confirmarNo">Cancelar</button><button class="btn btn--peligro" type="button" id="confirmarSi">Eliminar</button></div>
+</dialog>
+
+<div class="aviso" id="toast" role="status"></div>
+<script src="/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,407 @@
+(function () {
+  const $ = s => document.querySelector(s);
+  const el = (tag, attrs = {}, ...hijos) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const h of hijos.flat()) if (h != null) n.append(h.nodeType ? h : document.createTextNode(h));
+    return n;
+  };
+  const dinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+
+  let token = '';
+  try { token = sessionStorage.getItem('deraiz-token') || ''; } catch {}
+  let D = { site: {}, categorias: [], productos: [], galeria: [] };
+
+  async function api(metodo, ruta, cuerpo) {
+    const r = await fetch('/api' + ruta, {
+      method: metodo,
+      headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && ruta !== '/login') { mostrarAcceso(true); throw new Error(j.error || 'Sesión expirada'); }
+    if (!r.ok) throw new Error(j.error || 'Algo salió mal');
+    return j;
+  }
+
+  let tt;
+  function aviso(t, mal) {
+    const n = $('#toast'); n.textContent = t; n.classList.toggle('mal', !!mal); n.classList.add('ver');
+    clearTimeout(tt); tt = setTimeout(() => n.classList.remove('ver'), 2600);
+  }
+  function preguntar(texto) {
+    return new Promise(res => {
+      const d = $('#confirmar'); $('#confirmarTexto').textContent = texto;
+      const fin = v => { d.close(); $('#confirmarSi').onclick = $('#confirmarNo').onclick = null; res(v); };
+      $('#confirmarSi').onclick = () => fin(true);
+      $('#confirmarNo').onclick = () => fin(false);
+      d.oncancel = () => fin(false);
+      d.showModal();
+    });
+  }
+
+  // ---------- Acceso ----------
+  let configurado = true;
+  async function inicio() {
+    const e = await api('GET', '/estado');
+    configurado = e.configurado;
+    if (e.sesion) return entrar();
+    mostrarAcceso();
+  }
+  function mostrarAcceso(expirada) {
+    token = ''; try { sessionStorage.removeItem('deraiz-token'); } catch {}
+    $('#panel').hidden = true; $('#acceso').hidden = false;
+    const f = $('#accesoForm');
+    if (!configurado) {
+      $('#accesoTitulo').textContent = 'Crear contraseña';
+      $('#accesoTexto').textContent = 'Es la primera vez que entras. Elige una contraseña de al menos 6 caracteres para proteger el panel.';
+      $('#confirmarCampo').hidden = false; f.confirmar.required = true;
+      f.password.autocomplete = 'new-password';
+      $('#accesoBtn').textContent = 'Crear y entrar';
+    } else {
+      $('#accesoTitulo').textContent = 'Administración';
+      $('#accesoTexto').textContent = expirada ? 'Tu sesión terminó. Vuelve a entrar.' : '';
+      $('#confirmarCampo').hidden = true; f.confirmar.required = false;
+      $('#accesoBtn').textContent = 'Entrar';
+    }
+    f.password.value = ''; f.confirmar.value = '';
+    f.password.focus();
+  }
+  $('#accesoForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target; $('#accesoError').textContent = '';
+    if (!configurado && f.password.value !== f.confirmar.value) { $('#accesoError').textContent = 'Las contraseñas no coinciden.'; return; }
+    try {
+      const r = await api('POST', configurado ? '/login' : '/configurar', { password: f.password.value });
+      token = r.token; configurado = true;
+      try { sessionStorage.setItem('deraiz-token', token); } catch {}
+      entrar();
+    } catch (err) { $('#accesoError').textContent = err.message; }
+  });
+  $('#salir').onclick = async () => { try { await api('POST', '/logout'); } catch {} mostrarAcceso(); };
+
+  async function entrar() {
+    D = await api('GET', '/admin');
+    $('#acceso').hidden = true; $('#panel').hidden = false;
+    pintarTodo();
+  }
+  function pintarTodo() { pintarProductos(); pintarCategorias(); pintarGaleria(); llenarSitio(); }
+
+  // ---------- Pestañas ----------
+  $('#pestanas').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#pestanas button').forEach(x => x.setAttribute('aria-current', String(x === b)));
+    document.querySelectorAll('[data-seccion]').forEach(s => { s.hidden = s.dataset.seccion !== b.dataset.p; });
+    scrollTo(0, 0);
+  });
+
+  // ---------- Imágenes ----------
+  function reducir(file, max = 1600, calidad = .85) {
+    return new Promise((res, rej) => {
+      if (!file.type.startsWith('image/')) return rej(new Error('El archivo no es una imagen.'));
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', calidad));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('No se pudo leer la imagen ' + file.name)); };
+      img.src = url;
+    });
+  }
+  async function subir(file) {
+    const data = await reducir(file);
+    return (await api('POST', '/subir', { data })).url;
+  }
+
+  // Arrastrar para ordenar (ratón y táctil, con pointer events)
+  function ordenable(contenedor, selector, alTerminar) {
+    let arr = null;
+    contenedor.addEventListener('pointerdown', e => {
+      const item = e.target.closest(selector);
+      if (!item || e.target.closest('button, input, a')) return;
+      const asa = item.querySelector('[data-asa]');
+      if (asa && !e.target.closest('[data-asa]')) return;
+      arr = item; item.classList.add('arrastrando');
+      item.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    contenedor.addEventListener('pointermove', e => {
+      if (!arr) return;
+      const sobre = document.elementFromPoint(e.clientX, e.clientY);
+      const destino = sobre && sobre.closest(selector);
+      if (!destino || destino === arr || destino.parentNode !== contenedor) return;
+      const r = destino.getBoundingClientRect();
+      const despues = contenedor.children.length && getComputedStyle(contenedor).display === 'grid' && r.width < contenedor.clientWidth * .6
+        ? e.clientX > r.left + r.width / 2 || e.clientY > r.bottom - 4
+        : e.clientY > r.top + r.height / 2;
+      contenedor.insertBefore(arr, despues ? destino.nextSibling : destino);
+    });
+    const fin = () => {
+      if (!arr) return;
+      arr.classList.remove('arrastrando'); arr = null;
+      alTerminar([...contenedor.querySelectorAll(selector)].map(n => n.dataset.id));
+    };
+    contenedor.addEventListener('pointerup', fin);
+    contenedor.addEventListener('pointercancel', fin);
+  }
+
+  // ---------- Productos ----------
+  const nombreCat = id => (D.categorias.find(c => c.id === id) || {}).nombre;
+  function pintarProductos() {
+    const sel = $('#filtroCat'); const val = sel.value;
+    sel.innerHTML = ''; sel.append(el('option', { value: '' }, 'Todas las categorías'));
+    D.categorias.forEach(c => sel.append(el('option', { value: c.id }, c.nombre)));
+    sel.append(el('option', { value: '-' }, 'Sin categoría'));
+    sel.value = [...sel.options].some(o => o.value === val) ? val : '';
+
+    const q = $('#buscar').value.trim().toLowerCase();
+    const lista = D.productos.filter(p =>
+      (!q || p.nombre.toLowerCase().includes(q)) &&
+      (!sel.value || (sel.value === '-' ? !p.categoria : p.categoria === sel.value)));
+    const cont = $('#listaProductos'); cont.innerHTML = '';
+    const total = D.productos.length, vis = D.productos.filter(p => p.visible !== false).length;
+    $('#resumenProductos').textContent = total ? `${total} en total, ${vis} visibles en el catálogo. Arrastra desde el asa para cambiar el orden.` : '';
+    $('#sinProductos').hidden = total > 0;
+    const filtrado = !!(q || sel.value);
+    lista.forEach(p => {
+      const chips = [];
+      if (nombreCat(p.categoria)) chips.push(el('span', { class: 'chip' }, nombreCat(p.categoria)));
+      if (p.temporada) chips.push(el('span', { class: 'chip chip--rojo' }, 'Navidad'));
+      if (p.destacado) chips.push(el('span', { class: 'chip' }, 'Destacado'));
+      if (p.disponible === false) chips.push(el('span', { class: 'chip chip--gris' }, 'Agotado'));
+      if (p.visible === false) chips.push(el('span', { class: 'chip chip--gris' }, 'Oculto'));
+      chips.push(el('span', {}, (p.fotos || []).length === 1 ? '1 foto' : (p.fotos || []).length + ' fotos'));
+      cont.append(el('div', { class: 'prod', 'data-id': p.id },
+        el('span', { class: 'prod__asa', 'data-asa': true, title: 'Arrastrar', hidden: filtrado }, '⋮⋮'),
+        p.fotos && p.fotos[0] ? el('img', { class: 'prod__foto', src: p.fotos[0], alt: '' }) : el('div', { class: 'prod__foto' }),
+        el('div', {}, el('div', { class: 'prod__nombre' }, p.nombre), el('div', { class: 'prod__meta' }, chips)),
+        el('div', { class: 'prod__precio' }, p.precio == null ? 'A consultar' : dinero.format(p.precio)),
+        el('div', { class: 'prod__acciones' },
+          el('button', { type: 'button', class: 'btn', onclick: () => abrirEditor(p) }, 'Editar'))
+      ));
+    });
+    if (filtrado && !lista.length && total) cont.append(el('p', { class: 'vacio' }, 'Ningún producto coincide con la búsqueda.'));
+  }
+  $('#buscar').addEventListener('input', pintarProductos);
+  $('#filtroCat').addEventListener('change', pintarProductos);
+  ordenable($('#listaProductos'), '.prod', async ids => {
+    D.productos.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    try { await api('PUT', '/productos-orden', { ids }); aviso('Orden guardado'); } catch (e) { aviso(e.message, true); }
+  });
+
+  // Editor
+  let editando = null, fotos = [], pendientes = 0;
+  const fp = $('#formProducto');
+  function abrirEditor(p) {
+    editando = p || null;
+    $('#editorTitulo').textContent = p ? 'Editar producto' : 'Nuevo producto';
+    $('#borrarProducto').hidden = !p;
+    const cat = fp.categoria; cat.innerHTML = '';
+    cat.append(el('option', { value: '' }, 'Sin categoría'));
+    D.categorias.forEach(c => cat.append(el('option', { value: c.id }, c.nombre)));
+    fp.nombre.value = p ? p.nombre : '';
+    fp.precio.value = p && p.precio != null ? p.precio : '';
+    fp.categoria.value = p ? p.categoria || '' : '';
+    fp.descripcion.value = p ? p.descripcion || '' : '';
+    fp.visible.checked = p ? p.visible !== false : true;
+    fp.disponible.checked = p ? p.disponible !== false : true;
+    fp.destacado.checked = p ? !!p.destacado : false;
+    fp.temporada.checked = p ? !!p.temporada : !!D.site.navidad;
+    fotos = p ? [...(p.fotos || [])] : [];
+    pintarFotos();
+    $('#editor').showModal();
+    fp.nombre.focus();
+  }
+  $('#nuevoProducto').onclick = () => abrirEditor(null);
+  document.querySelectorAll('#editor [data-cerrar]').forEach(b => b.onclick = () => $('#editor').close());
+
+  function pintarFotos(cargando = 0) {
+    const c = $('#fotosProducto'); c.innerHTML = '';
+    fotos.forEach((u, i) => c.append(el('div', { class: 'miniatura', 'data-id': u },
+      el('img', { src: u, alt: '' }),
+      i === 0 ? el('span', { class: 'principal' }, 'Principal') : null,
+      el('button', { type: 'button', 'aria-label': 'Quitar foto', onclick: () => { fotos.splice(i, 1); pintarFotos(pendientes); } }, '×'))));
+    for (let i = 0; i < cargando; i++) c.append(el('div', { class: 'miniatura miniatura--cargando' }, 'Subiendo...'));
+    $('#guardarProducto').disabled = cargando > 0;
+  }
+  ordenable($('#fotosProducto'), '.miniatura:not(.miniatura--cargando)', ids => { fotos = ids; pintarFotos(pendientes); });
+
+  async function agregarFotos(files) {
+    files = [...files].filter(f => f.type.startsWith('image/')).slice(0, 12 - fotos.length);
+    if (!files.length) return;
+    pendientes += files.length; pintarFotos(pendientes);
+    for (const f of files) {
+      try { fotos.push(await subir(f)); } catch (e) { aviso(e.message, true); }
+      pendientes--; pintarFotos(pendientes);
+    }
+  }
+  $('#subirFotos').addEventListener('change', e => { agregarFotos(e.target.files); e.target.value = ''; });
+  const zona = $('#soltarFotos');
+  ['dragenter', 'dragover'].forEach(t => zona.addEventListener(t, e => { e.preventDefault(); zona.classList.add('encima'); }));
+  ['dragleave', 'drop'].forEach(t => zona.addEventListener(t, e => { e.preventDefault(); zona.classList.remove('encima'); }));
+  zona.addEventListener('drop', e => agregarFotos(e.dataTransfer.files));
+
+  fp.addEventListener('submit', async e => {
+    e.preventDefault();
+    const cuerpo = {
+      nombre: fp.nombre.value, precio: fp.precio.value, categoria: fp.categoria.value, descripcion: fp.descripcion.value,
+      visible: fp.visible.checked, disponible: fp.disponible.checked, destacado: fp.destacado.checked, temporada: fp.temporada.checked,
+      fotos
+    };
+    try {
+      if (editando) {
+        const r = await api('PUT', '/productos/' + editando.id, cuerpo);
+        Object.assign(editando, r);
+      } else {
+        D.productos.unshift(await api('POST', '/productos', cuerpo));
+      }
+      $('#editor').close(); pintarProductos(); aviso('Producto guardado');
+    } catch (err) { aviso(err.message, true); }
+  });
+  $('#borrarProducto').onclick = async () => {
+    if (!editando || !(await preguntar(`¿Eliminar «${editando.nombre}»? Esta acción no se puede deshacer.`))) return;
+    try {
+      await api('DELETE', '/productos/' + editando.id);
+      D.productos = D.productos.filter(p => p !== editando);
+      $('#editor').close(); pintarProductos(); aviso('Producto eliminado');
+    } catch (err) { aviso(err.message, true); }
+  };
+
+  // ---------- Categorías ----------
+  function pintarCategorias() {
+    const ul = $('#listaCategorias'); ul.innerHTML = '';
+    $('#sinCategorias').hidden = D.categorias.length > 0;
+    D.categorias.forEach((c, i) => {
+      const n = D.productos.filter(p => p.categoria === c.id).length;
+      const input = el('input', { value: c.nombre, maxlength: 80, 'aria-label': 'Nombre de la categoría' });
+      input.addEventListener('change', async () => {
+        try { Object.assign(c, await api('PUT', '/categorias/' + c.id, { nombre: input.value })); aviso('Categoría actualizada'); pintarProductos(); }
+        catch (e) { aviso(e.message, true); input.value = c.nombre; }
+      });
+      const mover = async d => {
+        const j = i + d; if (j < 0 || j >= D.categorias.length) return;
+        [D.categorias[i], D.categorias[j]] = [D.categorias[j], D.categorias[i]];
+        pintarCategorias();
+        try { await api('PUT', '/categorias-orden', { ids: D.categorias.map(x => x.id) }); } catch (e) { aviso(e.message, true); }
+      };
+      ul.append(el('li', {},
+        input,
+        el('span', { class: 'cuenta' }, n === 1 ? '1 producto' : n + ' productos'),
+        el('button', { type: 'button', class: 'icono', 'aria-label': 'Subir', disabled: i === 0, onclick: () => mover(-1) }, '↑'),
+        el('button', { type: 'button', class: 'icono', 'aria-label': 'Bajar', disabled: i === D.categorias.length - 1, onclick: () => mover(1) }, '↓'),
+        el('button', {
+          type: 'button', class: 'icono icono--peligro', 'aria-label': 'Eliminar', onclick: async () => {
+            if (!(await preguntar(`¿Eliminar la categoría «${c.nombre}»?` + (n ? ` Sus ${n} productos quedarán sin categoría.` : '')))) return;
+            try {
+              await api('DELETE', '/categorias/' + c.id);
+              D.categorias = D.categorias.filter(x => x !== c);
+              D.productos.forEach(p => { if (p.categoria === c.id) p.categoria = ''; });
+              pintarCategorias(); pintarProductos();
+            } catch (e) { aviso(e.message, true); }
+          }
+        }, '×')));
+    });
+  }
+  $('#formCategoria').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      D.categorias.push(await api('POST', '/categorias', { nombre: e.target.nombre.value }));
+      e.target.reset(); pintarCategorias(); pintarProductos(); aviso('Categoría agregada');
+    } catch (err) { aviso(err.message, true); }
+  });
+
+  // ---------- Galería ----------
+  function pintarGaleria(cargando = 0) {
+    const c = $('#listaGaleria'); c.innerHTML = '';
+    for (let i = 0; i < cargando; i++) c.append(el('div', { class: 'subiendo' }, 'Subiendo...'));
+    $('#sinGaleria').hidden = D.galeria.length > 0 || cargando > 0;
+    D.galeria.forEach(g => {
+      const input = el('input', { value: g.texto || '', placeholder: 'Descripción (opcional)', maxlength: 200 });
+      input.addEventListener('change', async () => {
+        try { Object.assign(g, await api('PUT', '/galeria/' + g.id, { texto: input.value })); aviso('Descripción guardada'); } catch (e) { aviso(e.message, true); }
+      });
+      c.append(el('div', { class: 'foto-gal' },
+        el('img', { src: g.url, alt: '' }), input,
+        el('button', {
+          type: 'button', onclick: async () => {
+            if (!(await preguntar('¿Eliminar esta foto de la galería?'))) return;
+            try { await api('DELETE', '/galeria/' + g.id); D.galeria = D.galeria.filter(x => x !== g); pintarGaleria(); } catch (e) { aviso(e.message, true); }
+          }
+        }, 'Eliminar')));
+    });
+  }
+  $('#subirGaleria').addEventListener('change', async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    let restantes = files.length; pintarGaleria(restantes);
+    for (const f of files) {
+      try {
+        const url = await subir(f);
+        D.galeria.unshift(await api('POST', '/galeria', { url }));
+      } catch (err) { aviso(err.message, true); }
+      restantes--; pintarGaleria(restantes);
+    }
+    if (files.length) aviso(files.length === 1 ? 'Foto agregada' : 'Fotos agregadas');
+  });
+
+  // ---------- Sitio ----------
+  const fs = $('#formSitio');
+  let heroImagen = '';
+  function llenarSitio() {
+    const s = D.site;
+    for (const k of ['nombre', 'heroTitulo', 'heroTexto', 'whatsapp', 'mensajeWhatsapp', 'avisoNavidad', 'direccion', 'horario', 'instagram', 'facebook', 'nosotros']) fs[k].value = s[k] || '';
+    fs.navidad.checked = !!s.navidad;
+    heroImagen = s.heroImagen || '';
+    pintarHero();
+  }
+  function pintarHero(txt) {
+    const v = $('#vistaHero'); v.innerHTML = '';
+    if (txt) v.textContent = txt;
+    else if (heroImagen) v.append(el('img', { src: heroImagen, alt: '' }));
+    else v.textContent = 'Sin foto';
+    $('#quitarHero').hidden = !heroImagen;
+  }
+  $('#subirHero').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    pintarHero('Subiendo...');
+    try { heroImagen = await subir(f); pintarHero(); aviso('Foto lista. Guarda los cambios para publicarla.'); }
+    catch (err) { pintarHero(); aviso(err.message, true); }
+  });
+  $('#quitarHero').onclick = () => { heroImagen = ''; pintarHero(); };
+  function limpiarTel(v) { return v.replace(/\D/g, ''); }
+  $('#probarWhats').onclick = () => {
+    const n = limpiarTel(fs.whatsapp.value);
+    if (n.length < 10) return aviso('Escribe el número con clave de país.', true);
+    window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(fs.mensajeWhatsapp.value || ''), '_blank', 'noopener');
+  };
+  fs.addEventListener('submit', async e => {
+    e.preventDefault();
+    const n = limpiarTel(fs.whatsapp.value);
+    if (n && n.length === 10) return aviso('Agrega la clave de país al número (52 para México).', true);
+    const cuerpo = { heroImagen, navidad: fs.navidad.checked };
+    for (const k of ['nombre', 'heroTitulo', 'heroTexto', 'whatsapp', 'mensajeWhatsapp', 'avisoNavidad', 'direccion', 'horario', 'instagram', 'facebook', 'nosotros']) cuerpo[k] = fs[k].value;
+    try { D.site = (await api('PUT', '/sitio', cuerpo)).site; llenarSitio(); aviso('Cambios guardados'); }
+    catch (err) { aviso(err.message, true); }
+  });
+
+  // ---------- Contraseña ----------
+  $('#formPassword').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.nueva.value !== f.repetir.value) return aviso('Las contraseñas nuevas no coinciden.', true);
+    try { await api('POST', '/password', { actual: f.actual.value, nueva: f.nueva.value }); f.reset(); aviso('Contraseña actualizada'); }
+    catch (err) { aviso(err.message, true); }
+  });
+
+  inicio().catch(() => aviso('No se pudo conectar con el servidor.', true));
+})();
