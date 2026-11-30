@@ -9,7 +9,8 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 // La contraseña puede ir aparte (MONGODB_PASSWORD) y se coloca donde diga CONTRASENA
-const MONGODB_URI = (process.env.MONGODB_URI || '').replace('CONTRASENA', encodeURIComponent(process.env.MONGODB_PASSWORD || ''));
+const MONGODB_PASSWORD = (process.env.MONGODB_PASSWORD || '').trim();
+const MONGODB_URI = (process.env.MONGODB_URI || '').trim().replace('CONTRASENA', encodeURIComponent(MONGODB_PASSWORD));
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const UPLOADS = path.join(PUBLIC, 'uploads');
@@ -382,6 +383,11 @@ const servidor = http.createServer(async (req, res) => {
 
 (async () => {
   if (MONGODB_URI) {
+    // Diagnóstico sin revelar datos: solo largo de la contraseña y si la dirección parece completa
+    const crudo = process.env.MONGODB_PASSWORD || '';
+    console.log('MongoDB: contraseña de ' + MONGODB_PASSWORD.length + ' caracteres' +
+      (crudo !== MONGODB_PASSWORD ? ' (se quitaron espacios sobrantes)' : '') +
+      (/^mongodb(\+srv)?:\/\//.test(crudo) ? ' — OJO: parece que se pegó la dirección completa en vez de solo la contraseña' : ''));
     const { MongoClient } = require('mongodb');
     const cliente = new MongoClient(MONGODB_URI);
     await cliente.connect();
