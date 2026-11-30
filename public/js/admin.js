@@ -13,7 +13,7 @@
   const dinero = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 
   let token = '';
-  try { token = sessionStorage.getItem('deraiz-token') || ''; } catch {}
+  try { token = localStorage.getItem('deraiz-token') || ''; } catch {}
   let D = { site: {}, categorias: [], productos: [], galeria: [] };
 
   async function api(metodo, ruta, cuerpo) {
@@ -33,9 +33,11 @@
     const n = $('#toast'); n.textContent = t; n.classList.toggle('mal', !!mal); n.classList.add('ver');
     clearTimeout(tt); tt = setTimeout(() => n.classList.remove('ver'), 2600);
   }
-  function preguntar(texto) {
+  function preguntar(texto, boton = 'Eliminar', peligro = true) {
     return new Promise(res => {
       const d = $('#confirmar'); $('#confirmarTexto').textContent = texto;
+      $('#confirmarSi').textContent = boton;
+      $('#confirmarSi').className = 'btn ' + (peligro ? 'btn--peligro' : 'btn--solido');
       const fin = v => { d.close(); $('#confirmarSi').onclick = $('#confirmarNo').onclick = null; res(v); };
       $('#confirmarSi').onclick = () => fin(true);
       $('#confirmarNo').onclick = () => fin(false);
@@ -53,12 +55,12 @@
     mostrarAcceso();
   }
   function mostrarAcceso(expirada) {
-    token = ''; try { sessionStorage.removeItem('deraiz-token'); } catch {}
+    token = ''; try { localStorage.removeItem('deraiz-token'); } catch {}
     $('#panel').hidden = true; $('#acceso').hidden = false;
     const f = $('#accesoForm');
     if (!configurado) {
       $('#accesoTitulo').textContent = 'Crear contraseña';
-      $('#accesoTexto').textContent = 'Es la primera vez que entras. Elige una contraseña de al menos 6 caracteres para proteger el panel.';
+      $('#accesoTexto').textContent = 'Es la primera vez que entras. Elige una contraseña de al menos 8 caracteres para proteger el panel.';
       $('#confirmarCampo').hidden = false; f.confirmar.required = true;
       f.password.autocomplete = 'new-password';
       $('#accesoBtn').textContent = 'Crear y entrar';
@@ -74,11 +76,12 @@
   $('#accesoForm').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target; $('#accesoError').textContent = '';
+    if (!configurado && f.password.value.length < 8) { $('#accesoError').textContent = 'Usa al menos 8 caracteres.'; return; }
     if (!configurado && f.password.value !== f.confirmar.value) { $('#accesoError').textContent = 'Las contraseñas no coinciden.'; return; }
     try {
       const r = await api('POST', configurado ? '/login' : '/configurar', { password: f.password.value });
       token = r.token; configurado = true;
-      try { sessionStorage.setItem('deraiz-token', token); } catch {}
+      try { localStorage.setItem('deraiz-token', token); } catch {}
       entrar();
     } catch (err) { $('#accesoError').textContent = err.message; }
   });
@@ -88,8 +91,9 @@
     D = await api('GET', '/admin');
     $('#acceso').hidden = true; $('#panel').hidden = false;
     pintarTodo();
+    revisarSellarEnUrl();
   }
-  function pintarTodo() { pintarProductos(); pintarCategorias(); pintarGaleria(); llenarSitio(); }
+  function pintarTodo() { pintarProductos(); pintarCategorias(); pintarGaleria(); llenarSitio(); pintarLealtad(); }
 
   // ---------- Pestañas ----------
   $('#pestanas').addEventListener('click', e => {
@@ -355,13 +359,16 @@
   });
 
   // ---------- Sitio ----------
+  const CAMPOS = ['nombre', 'heroTitulo', 'heroTexto', 'whatsapp', 'mensajeWhatsapp', 'avisoNavidad', 'direccion', 'horario',
+    'instagram', 'facebook', 'tiktok', 'nosotros', 'responsable', 'correoLegal', 'domicilioLegal'];
   const fs = $('#formSitio');
   let heroImagen = '';
   function llenarSitio() {
     const s = D.site;
-    for (const k of ['nombre', 'heroTitulo', 'heroTexto', 'whatsapp', 'mensajeWhatsapp', 'avisoNavidad', 'direccion', 'horario', 'instagram', 'facebook', 'nosotros']) fs[k].value = s[k] || '';
+    for (const k of CAMPOS) fs[k].value = s[k] || '';
     fs.navidad.checked = !!s.navidad;
     heroImagen = s.heroImagen || '';
+    $('#avisoLegal').hidden = !!(s.responsable && s.correoLegal);
     pintarHero();
   }
   function pintarHero(txt) {
@@ -389,7 +396,7 @@
     const n = limpiarTel(fs.whatsapp.value);
     if (n && n.length === 10) return aviso('Agrega la clave de país al número (52 para México).', true);
     const cuerpo = { heroImagen, navidad: fs.navidad.checked };
-    for (const k of ['nombre', 'heroTitulo', 'heroTexto', 'whatsapp', 'mensajeWhatsapp', 'avisoNavidad', 'direccion', 'horario', 'instagram', 'facebook', 'nosotros']) cuerpo[k] = fs[k].value;
+    for (const k of CAMPOS) cuerpo[k] = fs[k].value;
     try { D.site = (await api('PUT', '/sitio', cuerpo)).site; llenarSitio(); aviso('Cambios guardados'); }
     catch (err) { aviso(err.message, true); }
   });
@@ -399,9 +406,194 @@
     e.preventDefault();
     const f = e.target;
     if (f.nueva.value !== f.repetir.value) return aviso('Las contraseñas nuevas no coinciden.', true);
-    try { await api('POST', '/password', { actual: f.actual.value, nueva: f.nueva.value }); f.reset(); aviso('Contraseña actualizada'); }
+    try {
+      const r = await api('POST', '/password', { actual: f.actual.value, nueva: f.nueva.value });
+      token = r.token; try { localStorage.setItem('deraiz-token', token); } catch {}
+      f.reset(); aviso('Contraseña actualizada. Las demás sesiones abiertas se cerraron.');
+    }
     catch (err) { aviso(err.message, true); }
   });
+
+  // ---------- Tarjeta de lealtad ----------
+  const fl = $('#formLealtad');
+  const fecha = t => new Date(t).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+  const fechaHora = t => new Date(t).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const telTxt = t => String(t || '').replace(/(\d{2})(\d{4})(\d{4})/, '$1 $2 $3');
+
+  function pintarLealtad() {
+    const l = D.lealtad;
+    fl.activo.checked = !!l.activo; fl.meta.value = l.meta; fl.premio.value = l.premio || ''; fl.condiciones.value = l.condiciones || '';
+    pintarClientes();
+  }
+  fl.addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      D.lealtad = await api('PUT', '/lealtad', { activo: fl.activo.checked, meta: fl.meta.value, premio: fl.premio.value, condiciones: fl.condiciones.value });
+      pintarLealtad(); aviso(D.lealtad.activo ? 'Programa guardado y activo' : 'Programa guardado (inactivo)');
+    } catch (err) { aviso(err.message, true); }
+  });
+
+  function pintarClientes() {
+    const q = $('#buscarCliente').value.trim().toLowerCase();
+    const qd = q.replace(/\D/g, '');
+    const lista = D.clientes.filter(c => !q || c.nombre.toLowerCase().includes(q) || c.codigo.toLowerCase() === q ||
+      (qd.length >= 3 && c.telefono.includes(qd))).sort((a, b) => b.creado - a.creado);
+    const cont = $('#listaClientes'); cont.innerHTML = '';
+    const total = D.clientes.length;
+    $('#resumenClientes').textContent = total ? `${total} ${total === 1 ? 'cliente registrado' : 'clientes registrados'}.` : '';
+    $('#sinClientes').hidden = total > 0;
+    lista.forEach(c => {
+      const listo = c.sellos >= D.lealtad.meta;
+      cont.append(el('div', { class: 'cli' },
+        el('div', {},
+          el('div', { class: 'prod__nombre' }, c.nombre),
+          el('div', { class: 'prod__meta' },
+            el('span', {}, telTxt(c.telefono)),
+            el('span', { class: 'chip' }, c.codigo),
+            listo ? el('span', { class: 'chip chip--rojo' }, 'Premio listo') : null,
+            c.canjes ? el('span', {}, `${c.canjes} ${c.canjes === 1 ? 'premio entregado' : 'premios entregados'}`) : null)),
+        el('div', { class: 'cli__sellos' }, `${c.sellos} / ${D.lealtad.meta}`),
+        el('button', { type: 'button', class: 'btn', onclick: () => abrirCliente(c) }, 'Abrir')));
+    });
+    if (q && !lista.length && total) cont.append(el('p', { class: 'vacio' }, 'Ningún cliente coincide con la búsqueda.'));
+  }
+  $('#buscarCliente').addEventListener('input', pintarClientes);
+
+  // Diálogo del cliente
+  let actual = null;
+  const dc = $('#dlgCliente');
+  dc.querySelector('[data-cerrar]').onclick = () => dc.close();
+  function actualizarCliente(c) {
+    const i = D.clientes.findIndex(x => x.id === c.id);
+    if (i >= 0) D.clientes[i] = c; else D.clientes.push(c);
+    actual = c; pintarCliente(); pintarClientes();
+  }
+  function pintarCliente() {
+    const c = actual, meta = D.lealtad.meta;
+    $('#cNombre').textContent = c.nombre;
+    $('#cDatos').textContent = `Código ${c.codigo} · Tel. ${telTxt(c.telefono)} · Cliente desde ${fecha(c.creado)}`;
+    const s = $('#cSellos'); s.innerHTML = '';
+    for (let i = 0; i < meta; i++) s.append(el('span', { class: i < Math.min(c.sellos, meta) ? 'lleno' : '' }, String(i + 1)));
+    const listo = c.sellos >= meta;
+    $('#cEstado').textContent = listo
+      ? `Tarjeta completa. Premio: ${D.lealtad.premio || 'sin definir'}.`
+      : `${c.sellos} de ${meta} sellos. Le faltan ${meta - c.sellos}.`;
+    $('#cCanjear').hidden = !listo;
+    $('#cQuitar').hidden = c.sellos < 1;
+    const h = $('#cHistorial'); h.innerHTML = '';
+    const nombres = { sello: 'Sello', quitar: 'Sello retirado', canje: 'Premio entregado' };
+    (c.historial || []).slice().reverse().forEach(x => h.append(el('li', {}, `${nombres[x.tipo] || x.tipo} · ${fechaHora(x.t)}`)));
+    if (!h.children.length) h.append(el('li', {}, 'Sin movimientos todavía.'));
+    if (c.acepto) h.append(el('li', { class: 'acepto' }, `Aceptó el Aviso de privacidad y los Términos el ${fechaHora(c.acepto.fecha)}`));
+  }
+  function abrirCliente(c) {
+    actual = c; pintarCliente();
+    if (!dc.open) dc.showModal();
+  }
+
+  async function sellar(confirmar = false) {
+    const b = $('#cSellar'); b.disabled = true;
+    try {
+      const c = await api('POST', `/clientes/${actual.id}/sello`, { confirmar });
+      actualizarCliente(c);
+      aviso(`Sello puesto a ${c.nombre}: ${c.sellos} de ${D.lealtad.meta}`);
+      const ultimo = [...$('#cSellos').querySelectorAll('.lleno')].pop();
+      if (ultimo && ultimo.animate) ultimo.animate([{ transform: 'scale(1.7)' }, { transform: 'scale(1)' }], { duration: 400, easing: 'ease-out' });
+    } catch (err) {
+      if (/menos de 2 minutos/.test(err.message)) {
+        if (await preguntar('Esta tarjeta ya se selló hace menos de 2 minutos. ¿Poner otro sello de todos modos?', 'Poner otro sello', false)) await sellar(true);
+      } else aviso(err.message, true);
+    } finally { b.disabled = false; }
+  }
+  $('#cSellar').onclick = () => sellar();
+  $('#cQuitar').onclick = async () => {
+    if (!(await preguntar(`¿Quitar un sello a ${actual.nombre}?`, 'Quitar sello'))) return;
+    try { actualizarCliente(await api('POST', `/clientes/${actual.id}/quitar`)); aviso('Sello retirado'); } catch (err) { aviso(err.message, true); }
+  };
+  $('#cCanjear').onclick = async () => {
+    if (!(await preguntar(`¿Entregar el premio a ${actual.nombre}? Se descontarán ${D.lealtad.meta} sellos.`, 'Entregar premio', false))) return;
+    try { actualizarCliente(await api('POST', `/clientes/${actual.id}/canjear`)); aviso('Premio entregado'); } catch (err) { aviso(err.message, true); }
+  };
+  $('#cPassword').onclick = async () => {
+    const nueva = prompt(`Nueva contraseña para ${actual.nombre} (mínimo 6 caracteres). Dísela al cliente en persona.`);
+    if (nueva == null) return;
+    try { await api('POST', `/clientes/${actual.id}/password`, { nueva }); aviso('Contraseña asignada'); } catch (err) { aviso(err.message, true); }
+  };
+  $('#cEliminar').onclick = async () => {
+    if (!(await preguntar(`¿Eliminar a ${actual.nombre} y todos sus sellos? Esta acción no se puede deshacer.`))) return;
+    try {
+      await api('DELETE', `/clientes/${actual.id}`);
+      D.clientes = D.clientes.filter(x => x.id !== actual.id);
+      dc.close(); pintarClientes(); aviso('Cliente eliminado');
+    } catch (err) { aviso(err.message, true); }
+  };
+
+  async function buscarCodigo(codigo) {
+    codigo = String(codigo || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(codigo)) return aviso('El código tiene 6 letras o números.', true);
+    try {
+      const c = await api('GET', '/clientes/codigo/' + codigo);
+      irA('lealtad'); actualizarCliente(c); abrirCliente(c);
+    } catch (err) { aviso(err.message, true); }
+  }
+  $('#formCodigo').addEventListener('submit', e => { e.preventDefault(); buscarCodigo(e.target.codigo.value); e.target.reset(); });
+
+  // Al escanear el QR con la cámara del teléfono se abre /admin?sellar=CODIGO
+  function revisarSellarEnUrl() {
+    const codigo = new URLSearchParams(location.search).get('sellar');
+    if (!codigo) return;
+    history.replaceState(null, '', '/admin');
+    buscarCodigo(codigo);
+  }
+  function irA(seccion) {
+    const b = document.querySelector(`#pestanas [data-p="${seccion}"]`);
+    if (b && b.getAttribute('aria-current') !== 'true') b.click();
+  }
+
+  // Escáner dentro del panel (Chrome en Android y otros navegadores compatibles)
+  const de = $('#dlgEscaner');
+  let flujo = null, buscando = false;
+  function detenerEscaner() {
+    buscando = false;
+    if (flujo) { flujo.getTracks().forEach(t => t.stop()); flujo = null; }
+  }
+  de.addEventListener('close', detenerEscaner);
+  de.querySelector('[data-cerrar]').onclick = () => de.close();
+  $('#abrirEscaner').onclick = async () => {
+    const video = $('#video');
+    de.showModal();
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices) {
+      video.hidden = true;
+      $('#escanerTexto').textContent = 'Este navegador no puede leer códigos QR dentro del panel. Abre la cámara de tu teléfono y apunta al código de la tarjeta: se abrirá este panel con la tarjeta lista para sellar. También puedes escribir el código de 6 letras.';
+      return;
+    }
+    video.hidden = false;
+    $('#escanerTexto').textContent = 'Apunta la cámara al código QR de la tarjeta del cliente.';
+    try {
+      flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = flujo; await video.play();
+      const detector = new BarcodeDetector({ formats: ['qr_code'] });
+      buscando = true;
+      const ciclo = async () => {
+        if (!buscando) return;
+        try {
+          const r = await detector.detect(video);
+          const v = r[0] && r[0].rawValue;
+          if (v) {
+            let codigo = v;
+            try { codigo = new URL(v).searchParams.get('sellar') || v; } catch {}
+            de.close();
+            return buscarCodigo(codigo);
+          }
+        } catch {}
+        setTimeout(ciclo, 250);
+      };
+      ciclo();
+    } catch {
+      video.hidden = true;
+      $('#escanerTexto').textContent = 'No se pudo usar la cámara. Revisa que el navegador tenga permiso, o escribe el código de la tarjeta.';
+    }
+  };
 
   inicio().catch(() => aviso('No se pudo conectar con el servidor.', true));
 })();

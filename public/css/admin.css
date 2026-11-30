@@ -185,3 +185,36 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(101, 92, 37,
   .formulario fieldset { padding: 1.1rem; }
   .campo-foto__fila { align-items: flex-start; }
 }
+
+/* ---------- Tarjeta de lealtad ---------- */
+#formLealtad { margin-bottom: 2.4rem; }
+.encabezado--sub { margin-bottom: 1rem; }
+.encabezado--sub h3 { font-size: 1.8rem; }
+.cli { display: grid; grid-template-columns: 1fr auto auto; gap: 1rem; align-items: center; background: var(--blanco); border: 1px solid var(--linea); padding: .7rem .9rem; border-radius: 3px; }
+.cli__sellos { font-family: var(--serif); font-size: 1.25rem; color: var(--oliva); white-space: nowrap; }
+.editor--chico { width: min(460px, calc(100vw - 1.5rem)); }
+.cliente-detalle { padding: 1.3rem 1.5rem 1.6rem; display: grid; gap: 1rem; overflow-y: auto; }
+.cliente-detalle__datos { margin: 0; color: var(--gris); font-size: .85rem; }
+.cliente-detalle__estado { margin: 0; text-align: center; font-size: .95rem; }
+.sellos-admin { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
+.sellos-admin span { aspect-ratio: 1; border-radius: 50%; border: 1px dashed #c9bf9f; display: grid; place-items: center; font-size: .75rem; color: #b8b092; }
+.sellos-admin span.lleno { border: 0; background: var(--oliva); color: var(--crema); font-weight: 500; }
+.btn--grande { width: 100%; padding: 1rem; font-size: 1rem; }
+.btn--premio { background: var(--baya); border-color: var(--baya); color: #fff; }
+.btn--premio:hover { background: #7d2119; }
+.cliente-detalle__mas { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 1.4rem; }
+.historial summary { cursor: pointer; font-size: .85rem; color: var(--oliva); }
+.historial ul { margin: .6rem 0 0; padding-left: 1.1rem; font-size: .82rem; color: var(--gris); display: grid; gap: .2rem; }
+.historial .acepto { list-style: none; margin: .5rem 0 0 -1.1rem; font-style: italic; }
+.escaner { padding: 1.2rem 1.5rem 1.6rem; display: grid; gap: .8rem; text-align: center; }
+.escaner video { width: 100%; aspect-ratio: 1; object-fit: cover; background: #111; border-radius: 4px; }
+.escaner p { margin: 0; color: var(--gris); font-size: .9rem; }
+.aviso-panel { margin: 0; background: #f3e0dc; color: var(--baya); padding: .7rem .9rem; border-radius: 3px; font-size: .88rem; }
+.enlaces-legal { margin: 0; display: flex; gap: 1.4rem; font-size: .88rem; }
+.enlaces-legal a { color: var(--oliva); }
+
+@media (max-width: 860px) {
+  .cli { grid-template-columns: 1fr auto; }
+  .cli .btn { grid-column: 1 / -1; }
+  .fila-form { flex-wrap: wrap; }
+}

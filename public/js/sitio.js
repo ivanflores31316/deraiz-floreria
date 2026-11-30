@@ -57,12 +57,21 @@
     if (s.whatsapp) bloque('Pedidos', el('p', {}, el('a', { href: 'https://wa.me/' + s.whatsapp, target: '_blank', rel: 'noopener' }, 'WhatsApp ' + formatoTel(s.whatsapp))));
     if (s.direccion) bloque('Dirección', el('p', {}, s.direccion));
     if (s.horario) bloque('Horario', el('p', {}, s.horario));
-    const redes = [];
-    if (s.instagram) redes.push(el('a', { href: enlaceRed(s.instagram, 'instagram.com'), target: '_blank', rel: 'noopener' }, 'Instagram'));
-    if (s.facebook) redes.push(el('a', { href: enlaceRed(s.facebook, 'facebook.com'), target: '_blank', rel: 'noopener' }, 'Facebook'));
-    if (redes.length) bloque('Síguenos', el('p', {}, ...redes.flatMap((a, i) => (i ? ['  ·  ', a] : [a]))));
+    if (Redes.lista(s).length) bloque('Síguenos', Redes.botones(s, 'redes redes--pie'));
+    const cab = $('#redesCabecera'); cab.innerHTML = '';
+    cab.append(...Redes.botones(s, 'redes').childNodes);
     $('#pieNombre').textContent = s.nombre || '';
     $('#anio').textContent = new Date().getFullYear();
+
+    // Tarjeta de lealtad (solo si el negocio la activó)
+    const l = datos.lealtad || {};
+    document.querySelectorAll('[data-si="lealtad"]').forEach(a => { a.hidden = !l.activo; });
+    $('#lealtad').hidden = !l.activo;
+    if (l.activo) {
+      $('#promoTitulo').textContent = `Junta ${l.meta} sellos y llévate ${l.premio}`;
+      const ps = $('#promoSellos'); ps.innerHTML = '';
+      for (let i = 0; i < l.meta; i++) ps.append(el('span', { class: i < Math.ceil(l.meta / 2) ? 'lleno' : '' }));
+    }
 
     if (s.navidad && window.iniciarNieve && !pintarSitio.nieve) { pintarSitio.nieve = true; window.iniciarNieve(); }
   }
@@ -70,10 +79,15 @@
     const d = n.slice(-10);
     return d.length === 10 ? d.replace(/(\d{2})(\d{4})(\d{4})/, '$1 $2 $3') : n;
   }
-  function enlaceRed(v, dominio) {
-    if (/^https?:\/\//i.test(v)) return v;
-    return 'https://' + dominio + '/' + v.replace(/^@/, '').replace(new RegExp('^(www\\.)?' + dominio.replace('.', '\\.') + '/'), '');
-  }
+
+  // Aviso sobre el uso del almacenamiento del navegador (una sola vez)
+  try {
+    if (!localStorage.getItem('deraiz-aviso-datos')) $('#avisoDatos').hidden = false;
+  } catch { $('#avisoDatos').hidden = false; }
+  $('#avisoDatosOk').onclick = () => {
+    $('#avisoDatos').hidden = true;
+    try { localStorage.setItem('deraiz-aviso-datos', '1'); } catch {}
+  };
 
   function pintarFiltros() {
     const f = $('#filtros'); f.innerHTML = '';

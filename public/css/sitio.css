@@ -342,3 +342,129 @@ body.navidad .guirnalda--pie { display: block; top: -14px; bottom: auto; }
 @media (max-width: 420px) {
   .btn-pedido { padding: .5rem .7rem; font-size: .68rem; letter-spacing: .12em; }
 }
+
+/* ---------- Redes sociales ---------- */
+.redes { display: flex; gap: .4rem; align-items: center; }
+.redes a {
+  width: 2.3rem; height: 2.3rem; display: inline-grid; place-items: center;
+  border: 1px solid var(--linea); border-radius: 50%; color: var(--oliva);
+  transition: background .2s, color .2s, border-color .2s;
+}
+.redes a:hover { background: var(--oliva); color: var(--crema); border-color: var(--oliva); }
+.redes svg { width: 1.15rem; height: 1.15rem; }
+.cabecera__redes { display: flex; gap: .35rem; }
+.cabecera__redes a { width: 2.1rem; height: 2.1rem; display: inline-grid; place-items: center; color: var(--oliva); border-radius: 50%; }
+.cabecera__redes a:hover { background: var(--crema-2); }
+.cabecera__redes svg { width: 1.1rem; height: 1.1rem; }
+.pie__datos .redes--pie a { border: 1px solid rgba(246, 240, 226, .35); color: var(--crema); }
+.pie__datos .redes--pie a:hover { background: var(--crema); color: var(--pino); }
+
+/* ---------- Pie legal ---------- */
+.pie__legal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .8rem 2rem; }
+.pie__legal p { margin: 0; }
+.pie__enlaces { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; }
+.pie__enlaces a { text-decoration: none; }
+.pie__enlaces a:hover { text-decoration: underline; }
+.pedido__legal { margin: 0; font-size: .74rem; line-height: 1.45; color: var(--oliva-suave); text-align: center; }
+.pedido__legal a { color: var(--oliva); }
+
+/* ---------- Aviso de datos ---------- */
+.aviso-datos {
+  position: fixed; left: 1rem; bottom: 1rem; z-index: 55; max-width: 420px;
+  background: var(--papel); border: 1px solid var(--linea); box-shadow: 0 10px 30px rgba(0, 0, 0, .12);
+  padding: 1.1rem 1.2rem; display: grid; gap: .8rem; font-size: .86rem;
+}
+.aviso-datos p { margin: 0; }
+.aviso-datos .btn { justify-self: start; padding: .6rem 1.2rem; }
+
+/* ---------- Promoción de lealtad ---------- */
+.lealtad-promo {
+  display: grid; grid-template-columns: auto 1fr; gap: 3rem; align-items: center;
+  background: var(--papel); border: 1px solid var(--linea); padding: 3rem; max-width: 900px; margin: 0 auto;
+}
+.lealtad-promo h2 { font-size: clamp(1.8rem, 3.4vw, 2.5rem); font-weight: 400; }
+.lealtad-promo__texto { color: var(--oliva-suave); margin: .9rem 0 1.6rem; }
+.lealtad-promo__sellos { display: grid; grid-template-columns: repeat(5, 34px); gap: .6rem; }
+.lealtad-promo__sellos span { width: 34px; height: 34px; border-radius: 50%; border: 1px dashed var(--oliva-suave); }
+.lealtad-promo__sellos span.lleno { border: 0; background: var(--sello-claro) center / 64% no-repeat, var(--oliva); }
+body.navidad .lealtad-promo__sellos span.lleno { background-color: var(--baya); }
+
+/* ---------- Páginas interiores (tarjeta y avisos) ---------- */
+.interior { max-width: 760px; margin: 0 auto; padding: 3.5rem 1.5rem 5rem; }
+.interior--estrecho { max-width: 460px; }
+.interior h1 { font-size: clamp(2.2rem, 5vw, 3rem); font-weight: 400; margin-bottom: .6rem; }
+.interior .intro { color: var(--oliva-suave); margin: 0 0 2rem; }
+.cabecera--simple .cabecera__in { justify-content: space-between; }
+.volver { font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; color: var(--oliva); text-decoration: none; }
+
+.legal h2 { font-size: 1.55rem; margin: 2.2rem 0 .6rem; }
+.legal p, .legal li { color: #4d4730; }
+.legal ul { padding-left: 1.2rem; }
+.legal .fecha { font-size: .85rem; color: var(--oliva-suave); }
+.legal .pendiente { background: #f3e0dc; color: var(--baya); padding: 0 .3rem; }
+
+.caja { background: var(--papel); border: 1px solid var(--linea); padding: 2rem; }
+.pestanas { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 1.6rem; border-bottom: 1px solid var(--linea); }
+.pestanas button { background: none; border: 0; padding: .8rem; font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; color: var(--oliva-suave); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.pestanas button[aria-selected="true"] { color: var(--oliva); border-color: var(--oliva); }
+.formulario-cliente { display: grid; gap: 1rem; }
+.formulario-cliente label { display: grid; gap: .3rem; font-size: .7rem; letter-spacing: .18em; text-transform: uppercase; color: var(--oliva-suave); }
+.formulario-cliente input[type="text"], .formulario-cliente input[type="tel"], .formulario-cliente input[type="password"] {
+  font: inherit; font-size: 1rem; letter-spacing: 0; text-transform: none; color: var(--tinta);
+  border: 0; border-bottom: 1px solid var(--linea); background: transparent; padding: .45rem 0; border-radius: 0;
+}
+.formulario-cliente input:focus { outline: none; border-color: var(--oliva); }
+.formulario-cliente .acepto { display: flex; gap: .6rem; align-items: flex-start; text-transform: none; letter-spacing: 0; font-size: .85rem; color: var(--tinta); }
+.formulario-cliente .acepto input { margin-top: .25rem; accent-color: var(--oliva); }
+.formulario-cliente .btn { width: 100%; }
+.error-form { color: var(--baya); font-size: .85rem; margin: 0; min-height: 1.2em; }
+
+/* Tarjeta del cliente */
+.tarjeta-lealtad {
+  background: var(--oliva); color: var(--crema); padding: 1.8rem 1.6rem 1.6rem; position: relative; overflow: hidden;
+  box-shadow: 0 18px 40px rgba(44, 56, 34, .25);
+}
+body.navidad .tarjeta-lealtad { background: var(--pino); }
+body.navidad .tarjeta-lealtad::after {
+  content: ''; position: absolute; right: -30px; top: -26px; width: 160px; height: 136px;
+  background: var(--rama) no-repeat center / contain; filter: brightness(1.9) saturate(.8); transform: scaleX(-1) rotate(190deg);
+}
+.tarjeta-lealtad__logo { width: 120px; position: relative; z-index: 1; }
+.tarjeta-lealtad__nombre { font-family: var(--serif); font-size: 1.7rem; margin: 1.2rem 0 .1rem; }
+.tarjeta-lealtad__meta { font-size: .8rem; letter-spacing: .08em; opacity: .8; margin: 0 0 1.2rem; }
+.sellos { display: grid; grid-template-columns: repeat(5, 1fr); gap: .7rem; }
+.sellos span {
+  aspect-ratio: 1; border-radius: 50%; border: 1px dashed rgba(246, 240, 226, .5);
+  display: grid; place-items: center; font-size: .75rem; color: rgba(246, 240, 226, .45);
+}
+.sellos span.lleno { border: 1px solid var(--crema); background: var(--sello-claro) center / 62% no-repeat; color: transparent; }
+.tarjeta-lealtad__premio { margin: 1.3rem 0 0; font-size: .92rem; }
+.tarjeta-lealtad__premio strong { font-family: var(--serif); font-size: 1.2rem; font-weight: 500; }
+.codigo-qr { display: grid; justify-items: center; gap: .6rem; margin: 1.8rem 0 .6rem; text-align: center; }
+.codigo-qr img { width: 220px; height: 220px; background: #fff; padding: 10px; border: 1px solid var(--linea); }
+.codigo-qr .codigo { font-family: ui-monospace, Consolas, monospace; font-size: 1.5rem; letter-spacing: .3em; color: var(--tinta); }
+.codigo-qr small { color: var(--oliva-suave); }
+.acciones-cuenta { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; font-size: .85rem; }
+.acciones-cuenta button { background: none; border: 0; padding: 0; text-decoration: underline; color: var(--oliva-suave); }
+.acciones-cuenta .peligro { color: var(--baya); }
+.condiciones { font-size: .85rem; color: var(--oliva-suave); white-space: pre-line; margin-top: 1.4rem; }
+.pie--simple { margin-top: 2rem; padding: 1.6rem 1.5rem; }
+.pie--simple .pie__legal { margin-top: 0; border-top: 0; padding-top: 0; }
+.modal--chico { width: min(420px, calc(100vw - 2rem)); padding: 1.8rem; }
+.modal--chico h3 { font-size: 1.7rem; font-weight: 400; }
+.modal--chico p { margin: 0; font-size: .92rem; }
+.botones-dlg { display: flex; justify-content: flex-end; gap: .6rem; }
+.botones-dlg .btn { width: auto; }
+.btn--peligro { background: var(--baya); border-color: var(--baya); color: #fff; }
+.btn--peligro:hover { background: #7d2119; border-color: #7d2119; }
+
+@media (max-width: 860px) {
+  .cabecera__redes { display: none; }
+  .lealtad-promo { grid-template-columns: 1fr; padding: 2rem 1.4rem; gap: 1.8rem; text-align: center; }
+  .lealtad-promo__sellos { justify-content: center; }
+  .pie__legal { justify-content: center; text-align: center; }
+  .pie__enlaces { justify-content: center; }
+  .redes--pie { justify-content: center; }
+  .aviso-datos { left: .75rem; right: .75rem; bottom: .75rem; max-width: none; }
+  .caja { padding: 1.5rem 1.2rem; }
+}

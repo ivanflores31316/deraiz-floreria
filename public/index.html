@@ -24,8 +24,10 @@
       <a href="#catalogo">Catálogo</a>
       <a href="#galeria" data-si="galeria">Galería</a>
       <a href="#nosotros" data-si="nosotros">Nosotros</a>
+      <a href="/tarjeta" data-si="lealtad">Tarjeta</a>
       <a href="#contacto">Contacto</a>
     </nav>
+    <div class="cabecera__redes" id="redesCabecera"></div>
     <button class="btn-pedido" id="abrirPedido" type="button">
       Mi pedido <span class="btn-pedido__n" id="contador">0</span>
     </button>
@@ -72,6 +74,18 @@
       <p id="nosotrosTexto"></p>
     </div>
   </section>
+
+  <section class="seccion seccion--lealtad" id="lealtad" hidden>
+    <div class="lealtad-promo">
+      <div class="lealtad-promo__sellos" id="promoSellos" aria-hidden="true"></div>
+      <div>
+        <p class="sobretitulo">Tarjeta de lealtad</p>
+        <h2 id="promoTitulo"></h2>
+        <p class="lealtad-promo__texto">Crea tu cuenta, muestra tu código en tienda y te sellamos la tarjeta en cada compra.</p>
+        <a class="btn btn--solido" href="/tarjeta">Obtener mi tarjeta</a>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer class="pie" id="contacto">
@@ -80,7 +94,14 @@
     <img src="/img/logo-claro.png" alt="De Raíz Florería" class="pie__logo">
     <div class="pie__datos" id="pieDatos"></div>
   </div>
-  <p class="pie__legal">&copy; <span id="anio"></span> <span id="pieNombre"></span></p>
+  <div class="pie__legal">
+    <p>&copy; <span id="anio"></span> <span id="pieNombre"></span></p>
+    <nav class="pie__enlaces">
+      <a href="/tarjeta" data-si="lealtad">Tarjeta de lealtad</a>
+      <a href="/privacidad">Aviso de privacidad</a>
+      <a href="/terminos">Términos y condiciones</a>
+    </nav>
+  </div>
 </footer>
 
 <!-- Detalle de producto -->
@@ -124,6 +145,7 @@
     <label>Mensaje para la tarjeta<textarea name="tarjeta" rows="2"></textarea></label>
     <label>Notas<textarea name="notas" rows="2"></textarea></label>
     <button class="btn btn--whats" type="submit" id="enviarPedido">Enviar pedido por WhatsApp</button>
+    <p class="pedido__legal">Tu pedido se envía por WhatsApp y no se guarda en este sitio. Al enviarlo aceptas los <a href="/terminos" target="_blank">Términos</a> y el <a href="/privacidad" target="_blank">Aviso de privacidad</a>.</p>
     <p class="pedido__aviso" id="sinWhats" hidden>Los pedidos en línea no están disponibles por el momento.</p>
   </form>
 </aside>
@@ -136,7 +158,13 @@
 
 <div class="aviso-flotante" id="toast" role="status"></div>
 
+<div class="aviso-datos" id="avisoDatos" hidden>
+  <p>Este sitio guarda tu pedido en tu propio navegador para que no se pierda. No usamos cookies de publicidad ni de rastreo. Consulta el <a href="/privacidad">Aviso de privacidad</a>.</p>
+  <button class="btn btn--solido" type="button" id="avisoDatosOk">Entendido</button>
+</div>
+
 <script src="/js/adornos.js"></script>
+<script src="/js/redes.js"></script>
 <script src="/js/sitio.js"></script>
 </body>
 </html>

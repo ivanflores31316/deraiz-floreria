@@ -63,7 +63,17 @@
   r2 += bayas(44, 15, .8);
   const ramita = uri(svg(92, 30, r2));
 
+  // Sello de la tarjeta de lealtad: tulipán en línea, como el del logotipo
+  const tulipan = col => uri(svg(40, 40,
+    `<g fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">` +
+    '<path d="M20 34V19"/>' +
+    '<path d="M20 19c-5.2 0-8.4-3.6-8.4-9.2 2.4.2 4.3 1.2 5.6 3 .8-3 2.4-5.2 4.6-6.2 1.2 2.2 1.4 4.4.6 6.6 1.6-1.6 3.6-2.6 6-2.8.2 5.4-3 8.6-8.4 8.6z"/>' +
+    '<path d="M20 29c-2.2-3.6-5.6-5.4-9.6-5.4 1.8 3.6 5.2 5.6 9.6 5.4"/>' +
+    '</g>'));
+  const sello = tulipan('#f6f0e2');
+
   const root = document.documentElement.style;
+  root.setProperty('--sello-claro', sello);
   root.setProperty('--guirnalda', guirnalda);
   root.setProperty('--rama', rama);
   root.setProperty('--ramita', ramita);

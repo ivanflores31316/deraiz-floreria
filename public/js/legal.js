@@ -1,0 +1,109 @@
+// Aviso de privacidad y Términos y condiciones, armados con los datos del panel
+(async function () {
+  const $ = s => document.querySelector(s);
+  const main = $('#contenido');
+  const d = await fetch('/api/legal').then(r => r.json()).catch(() => ({}));
+  const esPrivacidad = location.pathname.startsWith('/privacidad');
+
+  const nombre = d.nombre || 'De Raíz Florería';
+  $('#pieNombre').textContent = nombre;
+  $('#anio').textContent = new Date().getFullYear();
+
+  // Un dato que el negocio aún no ha capturado se muestra marcado
+  const dato = (v, falta) => {
+    if (v) return document.createTextNode(v);
+    const s = document.createElement('span'); s.className = 'pendiente'; s.textContent = falta; return s;
+  };
+  const p = (...partes) => { const e = document.createElement('p'); partes.forEach(x => e.append(x)); main.append(e); };
+  const h2 = t => { const e = document.createElement('h2'); e.textContent = t; main.append(e); };
+  const ul = items => {
+    const e = document.createElement('ul');
+    items.forEach(it => { const li = document.createElement('li'); [].concat(it).forEach(x => li.append(x)); e.append(li); });
+    main.append(e);
+  };
+  const tel = d.whatsapp ? d.whatsapp.slice(-10).replace(/(\d{2})(\d{4})(\d{4})/, '$1 $2 $3') : '';
+  const RESP = () => dato(d.responsable, '[nombre o razón social del responsable, pendiente]');
+  const DOM = () => dato(d.domicilioLegal, '[domicilio, pendiente]');
+  const MAIL = () => dato(d.correoLegal, '[correo de contacto, pendiente]');
+
+  if (d.legalActualizado) {
+    const [a, m, dd] = d.legalActualizado.split('-');
+    $('#fecha').textContent = 'Última actualización: ' + `${dd}/${m}/${a}`;
+  }
+
+  if (esPrivacidad) {
+    document.title = 'Aviso de privacidad · ' + nombre;
+    $('#titulo').textContent = 'Aviso de privacidad';
+
+    h2('Responsable de tus datos');
+    p(RESP(), `, con nombre comercial ${nombre} y domicilio en `, DOM(),
+      ', es responsable del tratamiento de tus datos personales, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares. Para cualquier asunto relacionado con tus datos escríbenos a ', MAIL(), '.');
+
+    h2('Qué datos recabamos');
+    p('Si creas una tarjeta de lealtad:');
+    ul(['Nombre.', 'Número de teléfono.',
+      'Contraseña, que se guarda cifrada: nadie, ni siquiera nosotros, puede verla.',
+      'Registro de sellos y premios canjeados, y la fecha en que aceptaste este aviso.']);
+    p('Cuando haces un pedido, la lista de productos se guarda solo en tu navegador. Los datos que escribes en el formulario de pedido (nombre, fecha de entrega, mensaje para la tarjeta y notas) se envían directamente por WhatsApp y no se almacenan en este sitio. Lo que compartas por WhatsApp se rige además por las políticas de ese servicio.');
+    p('No recabamos datos personales sensibles ni datos financieros o bancarios. Este sitio no cobra ni procesa pagos.');
+
+    h2('Para qué los usamos');
+    ul(['Crear y administrar tu tarjeta de lealtad.',
+      'Identificarte en tienda para registrar tus sellos y entregarte tus premios.',
+      'Atender tus pedidos, dudas y aclaraciones.',
+      'Comunicarnos contigo sobre tu tarjeta cuando sea necesario.']);
+    p('No usamos tus datos para publicidad, no los vendemos y no los compartimos con fines comerciales.');
+
+    h2('Con quién los compartimos');
+    p('No transferimos tus datos a terceros. Para que el sitio funcione utilizamos proveedores de alojamiento y de base de datos que los tratan únicamente por nuestra cuenta y bajo nuestras instrucciones; sus servidores pueden ubicarse fuera de México. Solo compartiríamos tus datos con una autoridad cuando una ley o una orden judicial nos lo exija.');
+
+    h2('Tus derechos');
+    p('Puedes acceder a tus datos, corregirlos, pedir que los eliminemos u oponerte a su uso (derechos ARCO), así como revocar tu consentimiento. Envía tu solicitud a ', MAIL(),
+      ' indicando tu nombre, el teléfono con el que te registraste y lo que solicitas. Te responderemos en los plazos que establece la ley.');
+    p('También puedes borrar tu cuenta tú mismo en cualquier momento desde la página de la tarjeta de lealtad, con la opción «Eliminar mi cuenta». Tus datos se eliminan de inmediato.');
+
+    h2('Almacenamiento en tu navegador');
+    p('Este sitio usa el almacenamiento local de tu navegador solo para guardar tu pedido en curso, mantener abierta la sesión de tu tarjeta y recordar que ya viste el aviso sobre datos. No usamos cookies de publicidad, de rastreo ni herramientas de analítica.');
+
+    h2('Cambios a este aviso');
+    p('Cualquier cambio a este aviso se publicará en esta misma página, con su fecha de actualización.');
+  } else {
+    document.title = 'Términos y condiciones · ' + nombre;
+    $('#titulo').textContent = 'Términos y condiciones';
+    const l = d.lealtad || {};
+
+    h2('Aceptación');
+    p(`Al usar este sitio, hacer un pedido o crear una tarjeta de lealtad aceptas estos términos. Si no estás de acuerdo con ellos, te pedimos no utilizar el sitio.`);
+
+    h2('Catálogo y precios');
+    ul(['Los precios están en pesos mexicanos (MXN).',
+      'Los productos están sujetos a disponibilidad.',
+      'Las fotografías son ilustrativas. Por tratarse de flores naturales, el tono, el tamaño o la variedad pueden cambiar según la temporada; si hace falta sustituir alguna flor, te lo avisaremos antes de entregar tu pedido.',
+      'Los productos marcados como «Precio a consultar» se cotizan por WhatsApp.']);
+
+    h2('Pedidos');
+    p('Los pedidos se solicitan por WhatsApp. Tu pedido queda confirmado solo cuando te lo confirmamos por ese medio, junto con el precio final, el costo de envío si aplica, la forma de pago y la fecha y hora de entrega. Enviar un pedido desde este sitio no genera ningún cargo.');
+
+    h2('Tarjeta de lealtad');
+    ul(['La tarjeta es personal e intransferible.',
+      'Los sellos solo los registra el personal de la tienda, escaneando el código de tu tarjeta.',
+      l.activo && l.premio ? `Al completar ${l.meta} sellos puedes canjear: ${l.premio}.` : 'El número de sellos y el premio vigentes se muestran en la página de la tarjeta.',
+      'Los sellos y los premios no tienen valor en dinero y no se pueden cambiar por efectivo.',
+      'Podemos cancelar una tarjeta si detectamos un uso indebido.',
+      'Podemos modificar o terminar el programa avisando en este sitio; los premios ya completados se respetarán.']);
+    if (l.condiciones) p(l.condiciones);
+
+    h2('Propiedad intelectual');
+    p(`El nombre, el logotipo, las fotografías y los textos de este sitio pertenecen a ${nombre}. No pueden usarse sin autorización.`);
+
+    h2('Tus derechos como consumidor');
+    p('Nada de lo anterior limita los derechos que te otorga la Ley Federal de Protección al Consumidor. Si tienes una queja o aclaración, escríbenos a ', MAIL(),
+      tel ? ` o por WhatsApp al ${tel}` : '', '. También puedes acudir a la Procuraduría Federal del Consumidor (PROFECO).');
+
+    h2('Responsable y contacto');
+    p(RESP(), ', ', DOM(), '. Correo: ', MAIL(), '.');
+
+    h2('Legislación aplicable');
+    p('Estos términos se rigen por las leyes de los Estados Unidos Mexicanos.');
+  }
+})();

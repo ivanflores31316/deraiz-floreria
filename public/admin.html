@@ -19,7 +19,7 @@
     <img src="/img/logo.png" alt="De Raíz Florería">
     <h1 id="accesoTitulo">Administración</h1>
     <p id="accesoTexto"></p>
-    <label>Contraseña<input type="password" name="password" autocomplete="current-password" required minlength="6"></label>
+    <label>Contraseña<input type="password" name="password" autocomplete="current-password" required></label>
     <label id="confirmarCampo" hidden>Repite la contraseña<input type="password" name="confirmar" autocomplete="new-password"></label>
     <button class="btn btn--solido" type="submit" id="accesoBtn">Entrar</button>
     <p class="error" id="accesoError"></p>
@@ -34,6 +34,7 @@
       <button data-p="productos" aria-current="true">Productos</button>
       <button data-p="categorias">Categorías</button>
       <button data-p="galeria">Galería</button>
+      <button data-p="lealtad">Tarjeta de lealtad</button>
       <button data-p="sitio">Página y contacto</button>
       <button data-p="cuenta">Contraseña</button>
     </nav>
@@ -77,6 +78,41 @@
       </header>
       <div class="cuadricula" id="listaGaleria"></div>
       <p class="vacio" id="sinGaleria" hidden>Aún no hay fotos en la galería.</p>
+    </section>
+
+    <!-- Tarjeta de lealtad -->
+    <section data-seccion="lealtad" hidden>
+      <header class="encabezado">
+        <div><h2>Tarjeta de lealtad</h2><p>Solo tú puedes poner sellos: escanea el código QR de la tarjeta del cliente o escribe su código.</p></div>
+        <button class="btn btn--solido" type="button" id="abrirEscaner">Escanear tarjeta</button>
+      </header>
+
+      <form class="fila-form" id="formCodigo">
+        <input name="codigo" placeholder="Código de la tarjeta (6 letras o números)" maxlength="6" autocomplete="off" required>
+        <button class="btn" type="submit">Buscar</button>
+      </form>
+
+      <form class="formulario" id="formLealtad">
+        <fieldset>
+          <legend>Configuración del programa</legend>
+          <label class="interruptor"><input type="checkbox" name="activo"><span></span>Programa activo (visible para los clientes)</label>
+          <div class="dos">
+            <label>Sellos para obtener el premio<input name="meta" type="number" min="2" max="30" required></label>
+            <label>Premio<input name="premio" maxlength="200" placeholder="Qué recibe el cliente al completar su tarjeta"></label>
+          </div>
+          <label>Condiciones del programa <small>Opcional. Por ejemplo, cuándo se otorga un sello. Se muestran en la tarjeta y en los Términos.</small>
+            <textarea name="condiciones" rows="3" maxlength="1500"></textarea>
+          </label>
+          <div><button class="btn btn--solido" type="submit">Guardar programa</button></div>
+        </fieldset>
+      </form>
+
+      <div class="encabezado encabezado--sub">
+        <div><h3>Clientes</h3><p id="resumenClientes"></p></div>
+      </div>
+      <div class="barra"><input type="search" id="buscarCliente" placeholder="Buscar por nombre, teléfono o código"></div>
+      <div class="tabla" id="listaClientes"></div>
+      <p class="vacio" id="sinClientes" hidden>Aún no hay clientes registrados.</p>
     </section>
 
     <!-- Sitio -->
@@ -129,6 +165,16 @@
             <label>Instagram<input name="instagram" placeholder="usuario o enlace"></label>
             <label>Facebook<input name="facebook" placeholder="usuario o enlace"></label>
           </div>
+          <label>TikTok<input name="tiktok" placeholder="usuario o enlace"></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Datos legales <small>Se usan en el Aviso de privacidad y en los Términos y condiciones.</small></legend>
+          <p class="aviso-panel" id="avisoLegal" hidden>Faltan datos: mientras no los llenes, el Aviso de privacidad muestra campos pendientes.</p>
+          <label>Responsable de los datos <small>Nombre de la persona dueña del negocio o razón social de la empresa.</small><input name="responsable" maxlength="160"></label>
+          <label>Correo para temas de privacidad y aclaraciones<input name="correoLegal" type="email" maxlength="160"></label>
+          <label>Domicilio del responsable <small>Si lo dejas vacío se usa la dirección de contacto.</small><textarea name="domicilioLegal" rows="2" maxlength="300"></textarea></label>
+          <p class="enlaces-legal"><a href="/privacidad" target="_blank" rel="noopener">Ver Aviso de privacidad</a><a href="/terminos" target="_blank" rel="noopener">Ver Términos y condiciones</a></p>
         </fieldset>
 
         <div class="acciones-fijas"><button class="btn btn--solido" type="submit">Guardar cambios</button></div>
@@ -140,8 +186,8 @@
       <header class="encabezado"><div><h2>Contraseña</h2></div></header>
       <form class="formulario formulario--corto" id="formPassword">
         <label>Contraseña actual<input type="password" name="actual" required autocomplete="current-password"></label>
-        <label>Nueva contraseña<input type="password" name="nueva" required minlength="6" autocomplete="new-password"></label>
-        <label>Repite la nueva contraseña<input type="password" name="repetir" required minlength="6" autocomplete="new-password"></label>
+        <label>Nueva contraseña<input type="password" name="nueva" required minlength="8" autocomplete="new-password"></label>
+        <label>Repite la nueva contraseña<input type="password" name="repetir" required minlength="8" autocomplete="new-password"></label>
         <button class="btn btn--solido" type="submit">Cambiar contraseña</button>
       </form>
     </section>
@@ -187,6 +233,39 @@
       <button type="submit" class="btn btn--solido" id="guardarProducto">Guardar</button>
     </footer>
   </form>
+</dialog>
+
+<!-- Cliente: sellar, canjear, etc. -->
+<dialog class="editor editor--chico" id="dlgCliente">
+  <header class="editor__cabeza">
+    <h3 id="cNombre"></h3>
+    <button type="button" class="cerrar" data-cerrar aria-label="Cerrar">&times;</button>
+  </header>
+  <div class="cliente-detalle">
+    <p class="cliente-detalle__datos" id="cDatos"></p>
+    <div class="sellos-admin" id="cSellos"></div>
+    <p class="cliente-detalle__estado" id="cEstado"></p>
+    <button type="button" class="btn btn--solido btn--grande" id="cSellar">Poner sello</button>
+    <button type="button" class="btn btn--grande btn--premio" id="cCanjear" hidden>Entregar premio y reiniciar sellos</button>
+    <div class="cliente-detalle__mas">
+      <button type="button" class="enlace" id="cQuitar">Quitar un sello</button>
+      <button type="button" class="enlace" id="cPassword">Asignar nueva contraseña</button>
+      <button type="button" class="enlace enlace--peligro" id="cEliminar">Eliminar cliente</button>
+    </div>
+    <details class="historial"><summary>Historial reciente</summary><ul id="cHistorial"></ul></details>
+  </div>
+</dialog>
+
+<!-- Escáner de QR -->
+<dialog class="editor editor--chico" id="dlgEscaner">
+  <header class="editor__cabeza">
+    <h3>Escanear tarjeta</h3>
+    <button type="button" class="cerrar" data-cerrar aria-label="Cerrar">&times;</button>
+  </header>
+  <div class="escaner">
+    <video id="video" playsinline muted></video>
+    <p id="escanerTexto">Apunta la cámara al código QR de la tarjeta del cliente.</p>
+  </div>
 </dialog>
 
 <dialog class="confirmar" id="confirmar">
