@@ -9,12 +9,16 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 // La contraseña puede ir aparte (MONGODB_PASSWORD) y se coloca donde diga CONTRASENA
-// Si en MONGODB_PASSWORD se pegó la dirección completa, se usa esa dirección directamente.
-const MONGODB_PASSWORD = (process.env.MONGODB_PASSWORD || '').trim();
-const PASSWORD_ES_URI = /^mongodb(\+srv)?:\/\//.test(MONGODB_PASSWORD);
-const MONGODB_URI = PASSWORD_ES_URI
-  ? MONGODB_PASSWORD
-  : (process.env.MONGODB_URI || '').trim().replace('CONTRASENA', encodeURIComponent(MONGODB_PASSWORD));
+// Si en MONGODB_PASSWORD se pegó una dirección completa, se toma solo la contraseña que traiga.
+function extraerPassword(v) {
+  v = (v || '').trim();
+  const m = /^mongodb(?:\+srv)?:\/\/[^:\/@]+:([^@]*)@/.exec(v);
+  if (!m) return v;
+  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+}
+const MONGODB_PASSWORD = extraerPassword(process.env.MONGODB_PASSWORD);
+const PASSWORD_ES_URI = /^mongodb(\+srv)?:\/\//.test((process.env.MONGODB_PASSWORD || '').trim());
+const MONGODB_URI = (process.env.MONGODB_URI || '').trim().replace('CONTRASENA', encodeURIComponent(MONGODB_PASSWORD));
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const UPLOADS = path.join(PUBLIC, 'uploads');
@@ -388,10 +392,10 @@ const servidor = http.createServer(async (req, res) => {
 (async () => {
   if (MONGODB_URI) {
     // Diagnóstico sin revelar datos: solo largo de la contraseña y si la dirección parece completa
-    if (PASSWORD_ES_URI) console.log('MongoDB: se usa la dirección completa guardada en MONGODB_PASSWORD');
-    else console.log('MongoDB: contraseña de ' + MONGODB_PASSWORD.length + ' caracteres');
-    if (MONGODB_URI.includes('<db_password>') || MONGODB_URI.includes('CONTRASENA')) {
-      console.log('MongoDB: la dirección todavía no tiene la contraseña real (dice <db_password> o CONTRASENA)');
+    console.log('MongoDB: contraseña de ' + MONGODB_PASSWORD.length + ' caracteres' +
+      (PASSWORD_ES_URI ? ' (tomada de una dirección completa pegada en MONGODB_PASSWORD)' : ''));
+    if (!MONGODB_PASSWORD || /db_password|CONTRASENA/.test(MONGODB_PASSWORD)) {
+      console.log('MongoDB: falta la contraseña real; MONGODB_PASSWORD dice <db_password>, CONTRASENA o está vacío');
     }
     const { MongoClient } = require('mongodb');
     const cliente = new MongoClient(MONGODB_URI);
