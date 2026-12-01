@@ -93,7 +93,10 @@
     pintarTodo();
     revisarSellarEnUrl();
   }
-  function pintarTodo() { pintarProductos(); pintarCategorias(); pintarGaleria(); llenarSitio(); pintarLealtad(); }
+  function pintarTodo() {
+    pintarProductos(); pintarCategorias(); pintarOcasiones(); pintarExtras(); llenarEnvios(); pintarGaleria();
+    pintarTestimonios(); llenarSitio(); pintarLealtad();
+  }
 
   // ---------- Pestañas ----------
   $('#pestanas').addEventListener('click', e => {
@@ -190,7 +193,9 @@
         el('span', { class: 'prod__asa', 'data-asa': true, title: 'Arrastrar', hidden: filtrado }, '⋮⋮'),
         p.fotos && p.fotos[0] ? el('img', { class: 'prod__foto', src: p.fotos[0], alt: '' }) : el('div', { class: 'prod__foto' }),
         el('div', {}, el('div', { class: 'prod__nombre' }, p.nombre), el('div', { class: 'prod__meta' }, chips)),
-        el('div', { class: 'prod__precio' }, p.precio == null ? 'A consultar' : dinero.format(p.precio)),
+        el('div', { class: 'prod__precio' }, p.opciones && p.opciones.length
+          ? (p.opciones.length > 1 ? 'Desde ' : '') + dinero.format(Math.min(...p.opciones.map(o => o.precio)))
+          : p.precio == null ? 'A consultar' : dinero.format(p.precio)),
         el('div', { class: 'prod__acciones' },
           el('button', { type: 'button', class: 'btn', onclick: () => abrirEditor(p) }, 'Editar'))
       ));
@@ -221,13 +226,35 @@
     fp.visible.checked = p ? p.visible !== false : true;
     fp.disponible.checked = p ? p.disponible !== false : true;
     fp.destacado.checked = p ? !!p.destacado : false;
-    fp.temporada.checked = p ? !!p.temporada : !!D.site.navidad;
+    fp.temporada.checked = p ? !!p.temporada : D.site.temporada !== 'ninguna';
+    fp.sinExtras.checked = p ? !!p.sinExtras : false;
+    tamanos = p && p.opciones ? p.opciones.map(o => ({ ...o })) : [];
+    pintarTamanos();
+    const cas = $('#casillasOcasiones'); cas.innerHTML = '';
+    $('#bloqueOcasiones').hidden = !D.ocasiones.length;
+    D.ocasiones.forEach(o => cas.append(el('label', { class: 'casilla' },
+      el('input', { type: 'checkbox', value: o.id, checked: !!(p && (p.ocasiones || []).includes(o.id)) }), o.nombre)));
     fotos = p ? [...(p.fotos || [])] : [];
     pintarFotos();
     $('#editor').showModal();
     fp.nombre.focus();
   }
   $('#nuevoProducto').onclick = () => abrirEditor(null);
+
+  // Tamaños del producto (nombre y precio)
+  let tamanos = [];
+  function pintarTamanos() {
+    const c = $('#tamanos'); c.innerHTML = '';
+    tamanos.forEach((t, i) => {
+      const nombre = el('input', { value: t.nombre, placeholder: 'Ej. Mediano', maxlength: 60, 'aria-label': 'Nombre del tamaño' });
+      const precio = el('input', { value: t.precio ?? '', type: 'number', min: 0, step: '0.01', inputmode: 'decimal', placeholder: 'Precio', 'aria-label': 'Precio del tamaño' });
+      nombre.oninput = () => { t.nombre = nombre.value; };
+      precio.oninput = () => { t.precio = precio.value; };
+      c.append(el('div', { class: 'tamano' }, nombre, precio,
+        el('button', { type: 'button', class: 'icono icono--peligro', 'aria-label': 'Quitar tamaño', onclick: () => { tamanos.splice(i, 1); pintarTamanos(); } }, '\u00D7')));
+    });
+  }
+  $('#agregarTamano').onclick = () => { tamanos.push({ nombre: '', precio: '' }); pintarTamanos(); $('#tamanos').lastChild.querySelector('input').focus(); };
   document.querySelectorAll('#editor [data-cerrar]').forEach(b => b.onclick = () => $('#editor').close());
 
   function pintarFotos(cargando = 0) {
@@ -261,8 +288,11 @@
     const cuerpo = {
       nombre: fp.nombre.value, precio: fp.precio.value, categoria: fp.categoria.value, descripcion: fp.descripcion.value,
       visible: fp.visible.checked, disponible: fp.disponible.checked, destacado: fp.destacado.checked, temporada: fp.temporada.checked,
-      fotos
+      fotos, sinExtras: fp.sinExtras.checked,
+      opciones: tamanos.filter(t => String(t.nombre).trim() && t.precio !== '').map(t => ({ nombre: t.nombre, precio: t.precio })),
+      ocasiones: [...document.querySelectorAll('#casillasOcasiones input:checked')].map(i => i.value)
     };
+    if (tamanos.some(t => String(t.nombre).trim() && t.precio === '')) return aviso('Cada tamaño necesita su precio.', true);
     try {
       if (editando) {
         const r = await api('PUT', '/productos/' + editando.id, cuerpo);
@@ -366,11 +396,20 @@
   function llenarSitio() {
     const s = D.site;
     for (const k of CAMPOS) fs[k].value = s[k] || '';
-    fs.navidad.checked = !!s.navidad;
+    fs.temporada.value = s.temporada || 'ninguna';
     heroImagen = s.heroImagen || '';
     $('#avisoLegal').hidden = !!(s.responsable && s.correoLegal);
     pintarHero();
   }
+  // Al cambiar de temporada, el título sugerido cambia solo si no lo has personalizado
+  const TITULOS = { navidad: 'Flores para esta Navidad', sanvalentin: 'Flores para San Valentín', madres: 'Flores para mamá' };
+  fs.temporada.addEventListener('change', () => {
+    const actualTitulo = fs.heroTitulo.value.trim();
+    if ((!actualTitulo || Object.values(TITULOS).includes(actualTitulo)) && TITULOS[fs.temporada.value]) {
+      fs.heroTitulo.value = TITULOS[fs.temporada.value];
+      aviso('Título de la portada actualizado. Guarda los cambios para publicarlo.');
+    }
+  });
   function pintarHero(txt) {
     const v = $('#vistaHero'); v.innerHTML = '';
     if (txt) v.textContent = txt;
@@ -395,7 +434,7 @@
     e.preventDefault();
     const n = limpiarTel(fs.whatsapp.value);
     if (n && n.length === 10) return aviso('Agrega la clave de país al número (52 para México).', true);
-    const cuerpo = { heroImagen, navidad: fs.navidad.checked };
+    const cuerpo = { heroImagen, temporada: fs.temporada.value };
     for (const k of CAMPOS) cuerpo[k] = fs[k].value;
     try { D.site = (await api('PUT', '/sitio', cuerpo)).site; llenarSitio(); aviso('Cambios guardados'); }
     catch (err) { aviso(err.message, true); }
@@ -414,6 +453,163 @@
     catch (err) { aviso(err.message, true); }
   });
 
+  // ---------- Ocasiones ----------
+  function pintarOcasiones() {
+    const ul = $('#listaOcasiones'); ul.innerHTML = '';
+    $('#sinOcasiones').hidden = D.ocasiones.length > 0;
+    D.ocasiones.forEach(o => {
+      const n = D.productos.filter(p => (p.ocasiones || []).includes(o.id)).length;
+      const input = el('input', { value: o.nombre, maxlength: 60, 'aria-label': 'Nombre de la ocasión' });
+      input.addEventListener('change', async () => {
+        try { Object.assign(o, await api('PUT', '/ocasiones/' + o.id, { nombre: input.value })); aviso('Ocasión actualizada'); }
+        catch (e) { aviso(e.message, true); input.value = o.nombre; }
+      });
+      ul.append(el('li', {}, input,
+        el('span', { class: 'cuenta' }, n === 1 ? '1 producto' : n + ' productos'),
+        el('button', {
+          type: 'button', class: 'icono icono--peligro', 'aria-label': 'Eliminar', onclick: async () => {
+            if (!(await preguntar(`¿Eliminar la ocasión «${o.nombre}»?`))) return;
+            try {
+              await api('DELETE', '/ocasiones/' + o.id);
+              D.ocasiones = D.ocasiones.filter(x => x !== o);
+              D.productos.forEach(p => { p.ocasiones = (p.ocasiones || []).filter(x => x !== o.id); });
+              pintarOcasiones();
+            } catch (e) { aviso(e.message, true); }
+          }
+        }, '\u00D7')));
+    });
+    $('#ocasionesSugeridas').hidden = D.ocasiones.length > 0;
+  }
+  async function agregarOcasion(nombre) { D.ocasiones.push(await api('POST', '/ocasiones', { nombre })); }
+  $('#formOcasion').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await agregarOcasion(e.target.nombre.value); e.target.reset(); pintarOcasiones(); aviso('Ocasión agregada'); }
+    catch (err) { aviso(err.message, true); }
+  });
+  $('#ocasionesSugeridas').onclick = async () => {
+    try {
+      for (const n of ['Cumpleaños', 'Aniversario', 'Amor', 'Agradecimiento', 'Graduación', 'Nacimiento', 'Recupérate pronto', 'Condolencias']) await agregarOcasion(n);
+      pintarOcasiones(); aviso('Ocasiones agregadas. Puedes renombrarlas o borrar las que no uses.');
+    } catch (err) { aviso(err.message, true); }
+  };
+
+  // ---------- Extras y testimonios (editor compartido) ----------
+  const di = $('#dlgItem'), fi = $('#formItem');
+  let itemTipo = '', itemActual = null, itemFoto = '';
+  di.querySelectorAll('[data-cerrar]').forEach(b => b.onclick = () => di.close());
+  function pintarItemFoto(txt) {
+    const v = $('#itemFoto'); v.innerHTML = '';
+    if (txt) v.textContent = txt;
+    else if (itemFoto) v.append(el('img', { src: itemFoto, alt: '' }));
+    else v.textContent = 'Sin foto';
+    $('#itemQuitarFoto').hidden = !itemFoto;
+  }
+  function abrirItem(tipo, x) {
+    itemTipo = tipo; itemActual = x || null; itemFoto = x && x.foto || '';
+    const esExtra = tipo === 'extras';
+    $('#itemTitulo').textContent = (x ? 'Editar ' : 'Nuevo ') + (esExtra ? 'extra' : 'testimonio');
+    $('#itemEtiquetaNombre').textContent = esExtra ? 'Nombre' : 'Nombre del cliente';
+    $('#itemCampoPrecio').hidden = !esExtra;
+    $('#itemCampoTexto').hidden = esExtra;
+    fi.texto.required = !esExtra;
+    $('#itemEtiquetaActivo').textContent = esExtra ? 'Disponible para los clientes' : 'Visible en la página';
+    fi.nombre.value = x ? x.nombre : '';
+    fi.precio.value = x && x.precio != null ? x.precio : '';
+    fi.texto.value = x && x.texto || '';
+    fi.activo.checked = x ? (esExtra ? x.activo !== false : x.visible !== false) : true;
+    $('#itemBorrar').hidden = !x;
+    pintarItemFoto();
+    di.showModal(); fi.nombre.focus();
+  }
+  $('#itemSubir').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    pintarItemFoto('Subiendo...');
+    try { itemFoto = await subir(f); pintarItemFoto(); } catch (err) { pintarItemFoto(); aviso(err.message, true); }
+  });
+  $('#itemQuitarFoto').onclick = () => { itemFoto = ''; pintarItemFoto(); };
+  fi.addEventListener('submit', async e => {
+    e.preventDefault();
+    const esExtra = itemTipo === 'extras';
+    const cuerpo = esExtra
+      ? { nombre: fi.nombre.value, precio: fi.precio.value === '' ? null : fi.precio.value, foto: itemFoto, activo: fi.activo.checked }
+      : { nombre: fi.nombre.value, texto: fi.texto.value, foto: itemFoto, visible: fi.activo.checked };
+    try {
+      if (itemActual) Object.assign(itemActual, await api('PUT', `/${itemTipo}/${itemActual.id}`, cuerpo));
+      else D[itemTipo].push(await api('POST', '/' + itemTipo, cuerpo));
+      di.close(); esExtra ? pintarExtras() : pintarTestimonios(); aviso('Guardado');
+    } catch (err) { aviso(err.message, true); }
+  });
+  $('#itemBorrar').onclick = async () => {
+    if (!itemActual || !(await preguntar(`¿Eliminar «${itemActual.nombre}»?`))) return;
+    try {
+      await api('DELETE', `/${itemTipo}/${itemActual.id}`);
+      D[itemTipo] = D[itemTipo].filter(x => x !== itemActual);
+      di.close(); itemTipo === 'extras' ? pintarExtras() : pintarTestimonios(); aviso('Eliminado');
+    } catch (err) { aviso(err.message, true); }
+  };
+
+  function pintarExtras() {
+    const c = $('#listaExtras'); c.innerHTML = '';
+    $('#sinExtras').hidden = D.extras.length > 0;
+    D.extras.forEach(x => c.append(el('div', { class: 'prod prod--simple' },
+      x.foto ? el('img', { class: 'prod__foto', src: x.foto, alt: '' }) : el('div', { class: 'prod__foto' }),
+      el('div', {}, el('div', { class: 'prod__nombre' }, x.nombre),
+        el('div', { class: 'prod__meta' }, x.activo === false ? el('span', { class: 'chip chip--gris' }, 'No disponible') : null)),
+      el('div', { class: 'prod__precio' }, x.precio == null ? 'A consultar' : '+ ' + dinero.format(x.precio)),
+      el('div', { class: 'prod__acciones' }, el('button', { type: 'button', class: 'btn', onclick: () => abrirItem('extras', x) }, 'Editar')))));
+  }
+  $('#nuevoExtra').onclick = () => abrirItem('extras');
+
+  function pintarTestimonios() {
+    const c = $('#listaTestimonios'); c.innerHTML = '';
+    $('#sinTestimonios').hidden = D.testimonios.length > 0;
+    D.testimonios.forEach(x => c.append(el('div', { class: 'prod prod--simple' },
+      x.foto ? el('img', { class: 'prod__foto', src: x.foto, alt: '' }) : el('div', { class: 'prod__foto' }),
+      el('div', {}, el('div', { class: 'prod__nombre' }, x.nombre),
+        el('div', { class: 'prod__meta' }, el('span', {}, x.texto.length > 90 ? x.texto.slice(0, 90) + '...' : x.texto),
+          x.visible === false ? el('span', { class: 'chip chip--gris' }, 'Oculto') : null)),
+      el('div', {}),
+      el('div', { class: 'prod__acciones' }, el('button', { type: 'button', class: 'btn', onclick: () => abrirItem('testimonios', x) }, 'Editar')))));
+  }
+  $('#nuevoTestimonio').onclick = () => abrirItem('testimonios');
+
+  // ---------- Envíos ----------
+  const fe = $('#formEnvios');
+  let zonas = [];
+  function llenarEnvios() {
+    const e = D.envios;
+    fe.recoger.checked = e.recoger !== false;
+    fe.anticipacion.value = e.anticipacion || 0;
+    fe.horario.value = e.horario || '';
+    fe.notas.value = e.notas || '';
+    zonas = (e.zonas || []).map(z => ({ ...z }));
+    pintarZonas();
+  }
+  function pintarZonas() {
+    const c = $('#zonas'); c.innerHTML = '';
+    if (!zonas.length) c.append(el('p', { class: 'ayuda' }, 'Sin zonas de envío. Agrega las colonias o zonas a las que entregas y su costo.'));
+    zonas.forEach((z, i) => {
+      const nombre = el('input', { value: z.nombre, placeholder: 'Zona o colonia', maxlength: 100, 'aria-label': 'Nombre de la zona' });
+      const costo = el('input', { value: z.costo ?? '', type: 'number', min: 0, step: '0.01', inputmode: 'decimal', placeholder: 'Costo', 'aria-label': 'Costo de envío' });
+      nombre.oninput = () => { z.nombre = nombre.value; };
+      costo.oninput = () => { z.costo = costo.value; };
+      c.append(el('div', { class: 'tamano' }, nombre, costo,
+        el('button', { type: 'button', class: 'icono icono--peligro', 'aria-label': 'Quitar zona', onclick: () => { zonas.splice(i, 1); pintarZonas(); } }, '\u00D7')));
+    });
+  }
+  $('#agregarZona').onclick = () => { zonas.push({ nombre: '', costo: '' }); pintarZonas(); $('#zonas').lastChild.querySelector('input').focus(); };
+  fe.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (zonas.some(z => String(z.nombre).trim() && z.costo === '')) return aviso('Cada zona necesita su costo (pon 0 si es gratis).', true);
+    try {
+      D.envios = await api('PUT', '/envios', {
+        recoger: fe.recoger.checked, anticipacion: fe.anticipacion.value, horario: fe.horario.value, notas: fe.notas.value,
+        zonas: zonas.filter(z => String(z.nombre).trim())
+      });
+      llenarEnvios(); aviso('Envíos guardados');
+    } catch (err) { aviso(err.message, true); }
+  });
+
   // ---------- Tarjeta de lealtad ----------
   const fl = $('#formLealtad');
   const fecha = t => new Date(t).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -424,6 +620,7 @@
     const l = D.lealtad;
     fl.activo.checked = !!l.activo; fl.meta.value = l.meta; fl.premio.value = l.premio || ''; fl.condiciones.value = l.condiciones || '';
     pintarClientes();
+    pintarAlcance();
   }
   fl.addEventListener('submit', async e => {
     e.preventDefault();
@@ -451,13 +648,43 @@
             el('span', {}, telTxt(c.telefono)),
             el('span', { class: 'chip' }, c.codigo),
             listo ? el('span', { class: 'chip chip--rojo' }, 'Premio listo') : null,
-            c.canjes ? el('span', {}, `${c.canjes} ${c.canjes === 1 ? 'premio entregado' : 'premios entregados'}`) : null)),
+            c.canjes ? el('span', {}, `${c.canjes} ${c.canjes === 1 ? 'premio entregado' : 'premios entregados'}`) : null,
+            c.promos ? el('span', { class: 'chip' }, 'Acepta promociones') : null,
+            c.avisos ? el('span', { class: 'chip' }, 'Avisos activos') : null)),
         el('div', { class: 'cli__sellos' }, `${c.sellos} / ${D.lealtad.meta}`),
-        el('button', { type: 'button', class: 'btn', onclick: () => abrirCliente(c) }, 'Abrir')));
+        el('div', { class: 'cli__acciones' },
+          el('button', { type: 'button', class: 'btn', onclick: () => whatsCliente(c) }, 'WhatsApp'),
+          el('button', { type: 'button', class: 'btn', onclick: () => abrirCliente(c) }, 'Abrir'))));
     });
     if (q && !lista.length && total) cont.append(el('p', { class: 'vacio' }, 'Ningún cliente coincide con la búsqueda.'));
   }
   $('#buscarCliente').addEventListener('input', pintarClientes);
+
+  // Avisos a clientes: solo a quien aceptó promociones y activó los avisos
+  function pintarAlcance() {
+    const conPermiso = D.clientes.filter(c => c.promos).length;
+    const conAvisos = D.clientes.filter(c => c.promos && c.avisos).length;
+    $('#avisoAlcance').textContent = `Llega solo a los clientes que aceptaron recibir promociones y activaron los avisos en su teléfono: ${conAvisos} de ${conPermiso} con permiso. Los avisos de sellos y premios se envían solos.`;
+  }
+  $('#formAviso').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    if (!(await preguntar(`¿Enviar «${f.titulo.value}» a los clientes que aceptaron promociones?`, 'Enviar', false))) return;
+    try {
+      const r = await api('POST', '/notificar', { titulo: f.titulo.value, texto: f.texto.value });
+      f.reset(); aviso(`Aviso enviado a ${r.enviados} ${r.enviados === 1 ? 'teléfono' : 'teléfonos'}`);
+    } catch (err) { aviso(err.message, true); }
+  });
+
+  function mensajeWhatsCliente(c) {
+    const l = D.lealtad;
+    const nombre = c.nombre.split(' ')[0];
+    if (c.sellos >= l.meta) return `Hola ${nombre}, completaste tu tarjeta de lealtad en ${D.site.nombre}. Pasa por tu premio: ${l.premio}.`;
+    return `Hola ${nombre}, llevas ${c.sellos} de ${l.meta} sellos en tu tarjeta de ${D.site.nombre}.`;
+  }
+  function whatsCliente(c) {
+    window.open('https://wa.me/52' + c.telefono + '?text=' + encodeURIComponent(mensajeWhatsCliente(c)), '_blank', 'noopener');
+  }
 
   // Diálogo del cliente
   let actual = null;
@@ -506,6 +733,7 @@
     } finally { b.disabled = false; }
   }
   $('#cSellar').onclick = () => sellar();
+  $('#cWhats').onclick = () => whatsCliente(actual);
   $('#cQuitar').onclick = async () => {
     if (!(await preguntar(`¿Quitar un sello a ${actual.nombre}?`, 'Quitar sello'))) return;
     try { actualizarCliente(await api('POST', `/clientes/${actual.id}/quitar`)); aviso('Sello retirado'); } catch (err) { aviso(err.message, true); }

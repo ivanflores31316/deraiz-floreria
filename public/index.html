@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>De Raíz Florería</title>
-<meta name="description" content="Catálogo de De Raíz Florería. Arreglos florales y pedidos por WhatsApp.">
-<link rel="icon" type="image/png" href="/img/logo.png">
+<!--META--><title>De Raíz Florería</title>
+<meta name="description" content="Catálogo de De Raíz Florería. Arreglos florales y pedidos por WhatsApp."><!--/META-->
+<link rel="icon" type="image/png" href="/img/icono-192.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#655c25">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -23,6 +26,7 @@
     <nav class="cabecera__nav" id="nav">
       <a href="#catalogo">Catálogo</a>
       <a href="#galeria" data-si="galeria">Galería</a>
+      <a href="#envios" data-si="envios">Envíos</a>
       <a href="#nosotros" data-si="nosotros">Nosotros</a>
       <a href="/tarjeta" data-si="lealtad">Tarjeta</a>
       <a href="#contacto">Contacto</a>
@@ -52,6 +56,11 @@
     </div>
   </section>
 
+  <section class="seccion seccion--ocasiones" id="ocasiones" hidden>
+    <p class="sobretitulo">Compra por ocasión</p>
+    <div class="ocasiones" id="listaOcasiones"></div>
+  </section>
+
   <section class="seccion" id="catalogo">
     <div class="seccion__titulo">
       <span class="linea"></span><h2>Catálogo</h2><span class="linea"></span>
@@ -68,11 +77,28 @@
     <div class="mosaico" id="mosaico"></div>
   </section>
 
+  <section class="seccion seccion--envios" id="envios" hidden>
+    <div class="seccion__titulo">
+      <span class="linea"></span><h2>Envíos</h2><span class="linea"></span>
+    </div>
+    <div class="envios">
+      <ul class="envios__zonas" id="zonasEnvio"></ul>
+      <div class="envios__info" id="infoEnvio"></div>
+    </div>
+  </section>
+
   <section class="seccion seccion--nosotros" id="nosotros" hidden>
     <div class="nosotros">
       <img src="/img/logo.png" alt="" class="nosotros__marca">
       <p id="nosotrosTexto"></p>
     </div>
+  </section>
+
+  <section class="seccion seccion--testimonios" id="testimonios" hidden>
+    <div class="seccion__titulo">
+      <span class="linea"></span><h2>Lo que dicen nuestros clientes</h2><span class="linea"></span>
+    </div>
+    <div class="testimonios" id="listaTestimonios"></div>
   </section>
 
   <section class="seccion seccion--lealtad" id="lealtad" hidden>
@@ -117,6 +143,8 @@
       <h3 id="detNombre"></h3>
       <p class="detalle__precio" id="detPrecio"></p>
       <p class="detalle__desc" id="detDesc"></p>
+      <fieldset class="detalle__opciones" id="detOpciones" hidden></fieldset>
+      <fieldset class="detalle__opciones" id="detExtras" hidden></fieldset>
       <div class="detalle__acciones" id="detAcciones">
         <div class="cantidad">
           <button type="button" id="detMenos" aria-label="Menos">&minus;</button>
@@ -141,7 +169,10 @@
   <form class="pedido__form" id="pedidoForm">
     <div class="pedido__total"><span>Total estimado</span><strong id="pedidoTotal"></strong></div>
     <label>Nombre<input name="nombre" autocomplete="name" required></label>
+    <label id="campoEntrega">Entrega<select name="entrega"></select></label>
+    <label id="campoDireccion" hidden>Dirección de entrega<textarea name="direccion" rows="2" autocomplete="street-address"></textarea></label>
     <label>Fecha de entrega<input name="fecha" type="date"></label>
+    <p class="pedido__nota" id="notaEntrega"></p>
     <label>Mensaje para la tarjeta<textarea name="tarjeta" rows="2"></textarea></label>
     <label>Notas<textarea name="notas" rows="2"></textarea></label>
     <button class="btn btn--whats" type="submit" id="enviarPedido">Enviar pedido por WhatsApp</button>

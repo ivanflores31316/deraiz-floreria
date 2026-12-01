@@ -7,6 +7,7 @@
 
   $('#anio').textContent = new Date().getFullYear();
   let lealtad = {};
+  let pushClave = '';
 
   async function api(metodo, ruta, cuerpo) {
     const r = await fetch('/api' + ruta, {
@@ -25,8 +26,9 @@
 
   async function inicio() {
     const cat = await fetch('/api/catalogo').then(r => r.json());
-    document.body.classList.toggle('navidad', !!cat.site.navidad);
+    Adornos.aplicar(cat.site.temporada !== 'ninguna' ? cat.site.temporada : '');
     lealtad = cat.lealtad || {};
+    pushClave = cat.pushClave || '';
     if (!lealtad.activo) return mostrar('inactivo');
     $('#introPrograma').textContent = `Junta ${lealtad.meta} sellos y llévate ${lealtad.premio}. Crea tu cuenta y muestra tu código en tienda en cada compra.`;
     if (token) {
@@ -48,7 +50,7 @@
     const f = e.target; $('#errorRegistro').textContent = '';
     try {
       const r = await api('POST', '/cliente/registro', {
-        nombre: f.nombre.value, telefono: f.telefono.value, password: f.password.value, acepto: f.acepto.checked
+        nombre: f.nombre.value, telefono: f.telefono.value, password: f.password.value, acepto: f.acepto.checked, promos: f.promos.checked
       });
       guardarToken(r.token); pintar(r.tarjeta);
     } catch (err) { $('#errorRegistro').textContent = err.message; }
@@ -89,6 +91,7 @@
     $('#tQr').src = '/api/qr/' + t.codigo + '.svg';
     $('#tCodigo').textContent = t.codigo;
     $('#tCondiciones').textContent = l.condiciones || '';
+    pintarAvisos(t);
     // Aviso suave cuando llega un sello nuevo
     if (ultimo !== null && t.sellos > ultimo) {
       const nuevos = cont.querySelectorAll('.lleno');
@@ -118,6 +121,60 @@
       mostrar('acceso');
       $('#introPrograma').textContent = 'Tu cuenta y tus datos fueron eliminados.';
     } catch (err) { $('#errorEliminar').textContent = err.message; }
+  });
+
+  // ---------- Avisos en el teléfono ----------
+  const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const soportaPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  function pintarAvisos(t) {
+    const txt = $('#avisosTexto'), btn = $('#activarAvisos');
+    $('#promosCasilla').checked = !!t.promos;
+    btn.hidden = true; txt.classList.remove('estado-ok');
+    if (!pushClave) { txt.textContent = 'Los avisos no están disponibles por el momento.'; return; }
+    if (!soportaPush) {
+      txt.textContent = esIOS && !instalada
+        ? 'En iPhone, primero agrega esta página a tu pantalla de inicio: toca Compartir y luego «Agregar a inicio». Ábrela desde ese ícono y aquí podrás activar los avisos.'
+        : 'Este navegador no permite recibir avisos.';
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      txt.textContent = 'Bloqueaste los avisos para este sitio. Puedes permitirlos desde la configuración de tu navegador.';
+      return;
+    }
+    navigator.serviceWorker.getRegistration('/').then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
+      if (sub && Notification.permission === 'granted' && t.avisos) {
+        txt.textContent = 'Los avisos están activos en este teléfono.'; txt.classList.add('estado-ok');
+      } else {
+        txt.textContent = 'Recibe un aviso cada vez que te pongamos un sello o completes tu tarjeta.';
+        btn.hidden = false;
+      }
+    }).catch(() => { btn.hidden = false; });
+  }
+  function claveBytes(b64) {
+    const pad = '='.repeat((4 - b64.length % 4) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, c => c.charCodeAt(0));
+  }
+  $('#activarAvisos').onclick = async () => {
+    const btn = $('#activarAvisos'); btn.disabled = true;
+    try {
+      const permiso = await Notification.requestPermission();
+      if (permiso !== 'granted') throw new Error('Necesitamos tu permiso para mandarte avisos.');
+      const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription()) ||
+        await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveBytes(pushClave) });
+      const r = await api('POST', '/cliente/push', { sub: sub.toJSON() });
+      pintar(r.tarjeta);
+    } catch (err) {
+      $('#avisosTexto').textContent = err.message || 'No se pudieron activar los avisos.';
+    } finally { btn.disabled = false; }
+  };
+  $('#promosCasilla').addEventListener('change', async e => {
+    try { const r = await api('PUT', '/cliente/preferencias', { promos: e.target.checked }); pintar(r.tarjeta); }
+    catch (err) { e.target.checked = !e.target.checked; }
   });
 
   inicio().catch(() => { $('#cargando').textContent = 'No se pudo cargar. Intenta de nuevo más tarde.'; });

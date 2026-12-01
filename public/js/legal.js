@@ -43,16 +43,21 @@
     p('Si creas una tarjeta de lealtad:');
     ul(['Nombre.', 'Número de teléfono.',
       'Contraseña, que se guarda cifrada: nadie, ni siquiera nosotros, puede verla.',
-      'Registro de sellos y premios canjeados, y la fecha en que aceptaste este aviso.']);
-    p('Cuando haces un pedido, la lista de productos se guarda solo en tu navegador. Los datos que escribes en el formulario de pedido (nombre, fecha de entrega, mensaje para la tarjeta y notas) se envían directamente por WhatsApp y no se almacenan en este sitio. Lo que compartas por WhatsApp se rige además por las políticas de ese servicio.');
+      'Registro de sellos y premios canjeados, y la fecha en que aceptaste este aviso.',
+      'Si lo aceptas, tu permiso para recibir promociones y la fecha en que lo diste o lo retiraste.',
+      'Si activas los avisos en tu teléfono, un identificador técnico que nos da tu navegador para enviarte notificaciones. No incluye tu número ni tu ubicación.']);
+    p('Cuando haces un pedido, la lista de productos se guarda solo en tu navegador. Los datos que escribes en el formulario de pedido (nombre, forma de entrega, dirección de entrega, fecha, mensaje para la tarjeta y notas) se envían directamente por WhatsApp y no se almacenan en este sitio. Lo que compartas por WhatsApp se rige además por las políticas de ese servicio.');
     p('No recabamos datos personales sensibles ni datos financieros o bancarios. Este sitio no cobra ni procesa pagos.');
 
     h2('Para qué los usamos');
     ul(['Crear y administrar tu tarjeta de lealtad.',
       'Identificarte en tienda para registrar tus sellos y entregarte tus premios.',
       'Atender tus pedidos, dudas y aclaraciones.',
-      'Comunicarnos contigo sobre tu tarjeta cuando sea necesario.']);
-    p('No usamos tus datos para publicidad, no los vendemos y no los compartimos con fines comerciales.');
+      'Comunicarnos contigo sobre tu tarjeta cuando sea necesario.',
+      'Si activas los avisos, notificarte cuando recibas un sello o completes tu tarjeta.']);
+    h2('Finalidad opcional: promociones');
+    p('Solo si lo aceptas por separado, te enviaremos promociones y novedades de la florería como avisos en tu teléfono. Esta finalidad no es necesaria para tener tu tarjeta. Puedes negarte desde el principio o retirar tu permiso cuando quieras desmarcando la casilla «Quiero recibir promociones» en tu tarjeta, desactivando las notificaciones en tu teléfono o escribiéndonos a ', MAIL(), '.');
+    p('No vendemos tus datos ni los compartimos con fines comerciales.');
 
     h2('Con quién los compartimos');
     p('No transferimos tus datos a terceros. Para que el sitio funcione utilizamos proveedores de alojamiento y de base de datos que los tratan únicamente por nuestra cuenta y bajo nuestras instrucciones; sus servidores pueden ubicarse fuera de México. Solo compartiríamos tus datos con una autoridad cuando una ley o una orden judicial nos lo exija.');
@@ -80,6 +85,12 @@
       'Los productos están sujetos a disponibilidad.',
       'Las fotografías son ilustrativas. Por tratarse de flores naturales, el tono, el tamaño o la variedad pueden cambiar según la temporada; si hace falta sustituir alguna flor, te lo avisaremos antes de entregar tu pedido.',
       'Los productos marcados como «Precio a consultar» se cotizan por WhatsApp.']);
+
+    h2('Tamaños y extras');
+    p('Algunos arreglos se ofrecen en distintos tamaños, cada uno con su precio. Los extras (por ejemplo globos, chocolates o peluches) están sujetos a disponibilidad; si alguno se agota, te ofreceremos una opción similar o te lo descontaremos antes de confirmar tu pedido.');
+
+    h2('Envíos y entregas');
+    p('El costo de envío depende de la zona de entrega y se suma al total estimado de tu pedido. Los horarios y la anticipación mínima se indican en la sección de envíos del sitio. La fecha y la hora de entrega quedan confirmadas cuando te las confirmamos por WhatsApp. Si nadie puede recibir el pedido en la dirección indicada, nos pondremos en contacto contigo para acordar una nueva entrega.');
 
     h2('Pedidos');
     p('Los pedidos se solicitan por WhatsApp. Tu pedido queda confirmado solo cuando te lo confirmamos por ese medio, junto con el precio final, el costo de envío si aplica, la forma de pago y la fecha y hora de entrega. Enviar un pedido desde este sitio no genera ningún cargo.');

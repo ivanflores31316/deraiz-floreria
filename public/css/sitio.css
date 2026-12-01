@@ -33,6 +33,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 500; color: var(--oliva); margin: 0; line-height: 1.1; }
 [hidden] { display: none !important; }
 
+/* ---------- Temporadas: colores de cada una ---------- */
+body.tema-navidad { --tema-fondo: #2c3822; --tema-acento: #9b2c22; --tema-oro: #b89a52; }
+body.tema-sanvalentin { --tema-fondo: #561b2a; --tema-acento: #b3344b; --tema-oro: #d8a978; }
+body.tema-madres { --tema-fondo: #5f3a45; --tema-acento: #b85a69; --tema-oro: #e3b69a; }
+
 .sobretitulo {
   font-family: var(--sans);
   font-size: .72rem;
@@ -65,7 +70,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 500; color: var(--oliva); m
 
 /* ---------- Aviso superior ---------- */
 .aviso {
-  background: var(--baya);
+  background: var(--tema-acento, var(--baya));
   color: #f7e9df;
   text-align: center;
   font-size: .78rem;
@@ -107,12 +112,12 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 500; color: var(--oliva); m
   background: var(--oliva); color: var(--crema); display: inline-grid; place-items: center;
   font-size: .72rem; letter-spacing: 0;
 }
-body.navidad .btn-pedido__n { background: var(--baya); }
+body.con-tema .btn-pedido__n { background: var(--tema-acento); }
 .btn-pedido.pulso .btn-pedido__n { animation: pulso .5s ease; }
 @keyframes pulso { 50% { transform: scale(1.35); } }
 
 .guirnalda { display: none; }
-body.navidad .guirnalda {
+body.con-tema .guirnalda {
   display: block; position: absolute; left: 0; right: 0; bottom: -40px; height: 54px;
   background: var(--guirnalda) repeat-x center top / 260px 54px;
   pointer-events: none;
@@ -141,30 +146,30 @@ body.navidad .guirnalda {
 .rama { display: none; }
 #nieve { display: none; }
 
-body.navidad .portada { background: var(--pino); color: var(--crema); }
-body.navidad .portada h1 { color: var(--crema); }
-body.navidad .portada .sobretitulo { color: var(--oro); }
-body.navidad .portada__parrafo { color: rgba(246, 240, 226, .78); }
-body.navidad .portada .btn--solido { background: var(--crema); color: var(--pino); border-color: var(--crema); }
-body.navidad .portada .btn--solido:hover { background: transparent; color: var(--crema); }
-body.navidad .arco { outline-color: rgba(184, 154, 82, .6); }
-body.navidad #nieve { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
-body.navidad .rama {
+body.con-tema .portada { background: var(--tema-fondo); color: var(--crema); }
+body.con-tema .portada h1 { color: var(--crema); }
+body.con-tema .portada .sobretitulo { color: var(--tema-oro); }
+body.con-tema .portada__parrafo { color: rgba(246, 240, 226, .78); }
+body.con-tema .portada .btn--solido { background: var(--crema); color: var(--tema-fondo); border-color: var(--crema); }
+body.con-tema .portada .btn--solido:hover { background: transparent; color: var(--crema); }
+body.con-tema .arco { outline-color: rgba(184, 154, 82, .6); }
+body.con-tema #nieve { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+body.con-tema .rama {
   display: block; position: absolute; width: 200px; height: 170px;
   background: var(--rama) no-repeat center / contain; z-index: 3; pointer-events: none;
   filter: brightness(1.9) saturate(.8);
 }
-body.navidad .rama--a { left: -8px; bottom: -26px; transform: rotate(-6deg); }
-body.navidad .rama--b { right: -14px; top: -30px; transform: scaleX(-1) rotate(190deg); }
-body:not(.navidad) .portada { background: var(--papel); border-bottom: 1px solid var(--linea); }
+body.con-tema .rama--a { left: -8px; bottom: -26px; transform: rotate(-6deg); }
+body.con-tema .rama--b { right: -14px; top: -30px; transform: scaleX(-1) rotate(190deg); }
+body:not(.con-tema) .portada { background: var(--papel); border-bottom: 1px solid var(--linea); }
 
 /* ---------- Secciones ---------- */
 .seccion { max-width: var(--ancho); margin: 0 auto; padding: 5.5rem 1.5rem 2rem; }
 .seccion__titulo { display: flex; align-items: center; gap: 1.5rem; justify-content: center; margin-bottom: 2.4rem; }
 .seccion__titulo h2 { font-size: clamp(2.1rem, 4vw, 2.9rem); font-weight: 400; }
 .seccion__titulo .linea { flex: 0 1 120px; height: 1px; background: var(--oliva); opacity: .55; position: relative; }
-body.navidad .seccion__titulo .linea { height: 30px; background: var(--ramita) no-repeat center / 92px 30px; opacity: 1; flex-basis: 92px; }
-body.navidad .seccion__titulo .linea:last-child { transform: scaleX(-1); }
+body.con-tema .seccion__titulo .linea { height: 30px; background: var(--ramita) no-repeat center / 92px 30px; opacity: 1; flex-basis: 92px; }
+body.con-tema .seccion__titulo .linea:last-child { transform: scaleX(-1); }
 
 .filtros { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-bottom: 2.8rem; }
 .filtros button {
@@ -174,7 +179,7 @@ body.navidad .seccion__titulo .linea:last-child { transform: scaleX(-1); }
 }
 .filtros button:hover { border-color: var(--oliva); }
 .filtros button[aria-selected="true"] { background: var(--oliva); border-color: var(--oliva); color: var(--crema); }
-.filtros button.temporada[aria-selected="true"] { background: var(--baya); border-color: var(--baya); }
+.filtros button.temporada[aria-selected="true"] { background: var(--tema-acento, var(--baya)); border-color: var(--tema-acento, var(--baya)); }
 
 .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2.6rem 1.8rem; }
 .tarjeta { display: flex; flex-direction: column; cursor: pointer; }
@@ -190,7 +195,7 @@ body.navidad .seccion__titulo .linea:last-child { transform: scaleX(-1); }
   background: var(--papel); color: var(--oliva);
   font-size: .64rem; letter-spacing: .2em; text-transform: uppercase; padding: .3rem .6rem;
 }
-.etiqueta--temporada { background: var(--baya); color: #f7e9df; }
+.etiqueta--temporada { background: var(--tema-acento, var(--baya)); color: #f7e9df; }
 .etiqueta--agotado { background: var(--tinta); color: var(--crema); left: auto; right: .8rem; }
 .tarjeta__cuerpo { padding: 1rem .1rem 0; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .tarjeta h3 { font-size: 1.45rem; font-weight: 500; }
@@ -223,9 +228,9 @@ body.navidad .seccion__titulo .linea:last-child { transform: scaleX(-1); }
 
 /* ---------- Pie ---------- */
 .pie { position: relative; margin-top: 5rem; background: var(--oliva); color: var(--crema); padding: 4.5rem 1.5rem 1.5rem; }
-body.navidad .pie { background: var(--pino); }
+body.con-tema .pie { background: var(--tema-fondo); }
 .guirnalda--pie { display: none; }
-body.navidad .guirnalda--pie { display: block; top: -14px; bottom: auto; }
+body.con-tema .guirnalda--pie { display: block; top: -14px; bottom: auto; }
 .pie__in { max-width: var(--ancho); margin: 0 auto; display: grid; grid-template-columns: 220px 1fr; gap: 4rem; align-items: start; }
 .pie__logo { width: 200px; }
 .pie__datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 2rem; }
@@ -326,7 +331,7 @@ body.navidad .guirnalda--pie { display: block; top: -14px; bottom: auto; }
   .portada__visual { order: -1; }
   .arco { width: min(300px, 80%); }
   .portada__logo { width: min(260px, 75%); }
-  body.navidad .rama { width: 130px; height: 110px; }
+  body.con-tema .rama { width: 130px; height: 110px; }
   .seccion { padding: 4rem 1rem 1.5rem; }
   .rejilla { grid-template-columns: repeat(2, 1fr); gap: 1.8rem 1rem; }
   .tarjeta h3 { font-size: 1.15rem; }
@@ -387,7 +392,7 @@ body.navidad .guirnalda--pie { display: block; top: -14px; bottom: auto; }
 .lealtad-promo__sellos { display: grid; grid-template-columns: repeat(5, 34px); gap: .6rem; }
 .lealtad-promo__sellos span { width: 34px; height: 34px; border-radius: 50%; border: 1px dashed var(--oliva-suave); }
 .lealtad-promo__sellos span.lleno { border: 0; background: var(--sello-claro) center / 64% no-repeat, var(--oliva); }
-body.navidad .lealtad-promo__sellos span.lleno { background-color: var(--baya); }
+body.con-tema .lealtad-promo__sellos span.lleno { background-color: var(--tema-acento); }
 
 /* ---------- Páginas interiores (tarjeta y avisos) ---------- */
 .interior { max-width: 760px; margin: 0 auto; padding: 3.5rem 1.5rem 5rem; }
@@ -424,8 +429,8 @@ body.navidad .lealtad-promo__sellos span.lleno { background-color: var(--baya); 
   background: var(--oliva); color: var(--crema); padding: 1.8rem 1.6rem 1.6rem; position: relative; overflow: hidden;
   box-shadow: 0 18px 40px rgba(44, 56, 34, .25);
 }
-body.navidad .tarjeta-lealtad { background: var(--pino); }
-body.navidad .tarjeta-lealtad::after {
+body.con-tema .tarjeta-lealtad { background: var(--tema-fondo); }
+body.con-tema .tarjeta-lealtad::after {
   content: ''; position: absolute; right: -30px; top: -26px; width: 160px; height: 136px;
   background: var(--rama) no-repeat center / contain; filter: brightness(1.9) saturate(.8); transform: scaleX(-1) rotate(190deg);
 }
@@ -467,4 +472,68 @@ body.navidad .tarjeta-lealtad::after {
   .redes--pie { justify-content: center; }
   .aviso-datos { left: .75rem; right: .75rem; bottom: .75rem; max-width: none; }
   .caja { padding: 1.5rem 1.2rem; }
+}
+
+/* ---------- Compra por ocasión ---------- */
+.seccion--ocasiones { padding-top: 3.5rem; padding-bottom: 0; text-align: center; }
+.ocasiones { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }
+.ocasion {
+  border: 1px solid var(--oliva); background: var(--papel); color: var(--oliva);
+  font-family: var(--serif); font-size: 1.25rem; padding: .55rem 1.5rem; border-radius: 999px;
+  transition: background .2s, color .2s;
+}
+.ocasion:hover { background: var(--oliva); color: var(--crema); }
+body.con-tema .ocasion:hover { background: var(--tema-acento); border-color: var(--tema-acento); }
+
+/* ---------- Opciones del producto ---------- */
+.detalle__opciones { border: 0; padding: 0; margin: 0 0 1.4rem; display: grid; gap: .4rem; }
+.detalle__opciones legend { font-size: .7rem; letter-spacing: .22em; text-transform: uppercase; color: var(--oliva-suave); margin-bottom: .5rem; padding: 0; }
+.opcion { display: flex; align-items: center; gap: .7rem; padding: .55rem .8rem; border: 1px solid var(--linea); cursor: pointer; background: var(--papel); }
+.opcion:has(input:checked) { border-color: var(--oliva); background: var(--crema); }
+.opcion input { accent-color: var(--oliva); margin: 0; }
+.opcion span { flex: 1; }
+.opcion em { font-style: normal; color: var(--oliva); font-size: .9rem; white-space: nowrap; }
+.opcion--extra img { width: 34px; height: 34px; object-fit: cover; }
+.detalle__principal img.contener { object-fit: contain; }
+
+/* ---------- Pedido: entrega ---------- */
+.pedido__form select {
+  font: inherit; font-size: .95rem; letter-spacing: 0; text-transform: none; color: var(--tinta);
+  border: 0; border-bottom: 1px solid var(--linea); background: transparent; padding: .35rem 0; border-radius: 0;
+}
+.pedido__nota { margin: -.3rem 0 0; font-size: .75rem; color: var(--oliva-suave); }
+.pedido__nota:empty { display: none; }
+.linea-pedido .detalle-linea { display: block; color: var(--tinta); }
+.pedido__total strong small + small { margin-top: .1rem; }
+
+/* ---------- Envíos ---------- */
+.envios { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; max-width: 900px; margin: 0 auto; align-items: start; }
+.envios__zonas { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--linea); }
+.envios__zonas li { display: flex; justify-content: space-between; gap: 1rem; padding: .85rem .2rem; border-bottom: 1px solid var(--linea); }
+.envios__zonas strong { font-family: var(--serif); font-weight: 500; font-size: 1.15rem; color: var(--oliva); white-space: nowrap; }
+.envios__info p { margin: 0 0 1rem; color: #575033; white-space: pre-line; }
+.envios__info strong { color: var(--oliva); font-weight: 500; }
+.envios__info .notas { font-size: .9rem; color: var(--oliva-suave); }
+
+/* ---------- Testimonios ---------- */
+.testimonios { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.6rem; }
+.testimonio { margin: 0; background: var(--papel); border: 1px solid var(--linea); padding: 1.8rem 1.6rem; display: flex; flex-direction: column; gap: 1rem; }
+.testimonio img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; margin: -1.8rem -1.6rem 0; width: calc(100% + 3.2rem); max-width: none; }
+.testimonio blockquote { margin: 0; font-family: var(--serif); font-size: 1.3rem; line-height: 1.45; color: var(--oliva); white-space: pre-line; }
+.testimonio blockquote::before { content: '\201C'; display: block; font-size: 2.6rem; line-height: .6; color: var(--oliva-suave); margin-bottom: .3rem; }
+body.con-tema .testimonio blockquote::before { color: var(--tema-acento); }
+.testimonio figcaption { margin-top: auto; font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; color: var(--oliva-suave); }
+
+/* ---------- Tarjeta: avisos y preferencias ---------- */
+.avisos-tarjeta { margin-top: 2rem; padding: 1.4rem 1.3rem; background: var(--papel); border: 1px solid var(--linea); display: grid; gap: .9rem; }
+.avisos-tarjeta h3 { font-size: 1.4rem; font-weight: 500; }
+.avisos-tarjeta p { margin: 0; font-size: .88rem; color: var(--oliva-suave); }
+.avisos-tarjeta .btn { justify-self: start; }
+.avisos-tarjeta .estado-ok { color: var(--oliva); }
+.casilla { display: flex; gap: .6rem; align-items: flex-start; font-size: .88rem; cursor: pointer; }
+.casilla input { margin-top: .2rem; accent-color: var(--oliva); }
+
+@media (max-width: 860px) {
+  .envios { grid-template-columns: 1fr; gap: 1.5rem; }
+  .ocasion { font-size: 1.1rem; padding: .5rem 1.1rem; }
 }

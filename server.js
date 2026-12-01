@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const QRCode = require('qrcode');
+const webpush = require('web-push');
 
 const PORT = process.env.PORT || 3000;
 // La contraseña puede ir aparte (MONGODB_PASSWORD) y se coloca donde diga CONTRASENA.
@@ -42,7 +43,8 @@ const DEFAULT_DB = {
     heroImagen: '',
     whatsapp: '',
     mensajeWhatsapp: 'Hola, me gustaría hacer el siguiente pedido:',
-    navidad: true,
+    // Temporada activa: decoración y aviso ('ninguna', 'navidad', 'sanvalentin', 'madres')
+    temporada: 'navidad',
     avisoNavidad: '',
     direccion: '',
     horario: '',
@@ -57,20 +59,34 @@ const DEFAULT_DB = {
     legalActualizado: ''
   },
   lealtad: { activo: false, meta: 10, premio: '', condiciones: '' },
+  envios: { recoger: true, zonas: [], horario: '', anticipacion: 0, notas: '' },
   categorias: [],
+  ocasiones: [],
+  extras: [],
+  testimonios: [],
   productos: [],
   galeria: [],
   clientes: [],
   auth: null,
-  secreto: ''
+  secreto: '',
+  vapid: null
 };
+const TEMPORADAS = ['ninguna', 'navidad', 'sanvalentin', 'madres'];
 
 function normalizar(d) {
   if (!d) d = JSON.parse(JSON.stringify(DEFAULT_DB));
   delete d._id;
   d.site = Object.assign({}, DEFAULT_DB.site, d.site);
   d.lealtad = Object.assign({}, DEFAULT_DB.lealtad, d.lealtad);
-  for (const k of ['categorias', 'productos', 'galeria', 'clientes']) if (!Array.isArray(d[k])) d[k] = [];
+  d.envios = Object.assign({}, DEFAULT_DB.envios, d.envios);
+  if (!Array.isArray(d.envios.zonas)) d.envios.zonas = [];
+  for (const k of ['categorias', 'productos', 'galeria', 'clientes', 'ocasiones', 'extras', 'testimonios']) if (!Array.isArray(d[k])) d[k] = [];
+  // Antes solo existía el interruptor navideño
+  if ('navidad' in d.site) {
+    if (!TEMPORADAS.includes(d.site.temporada) || d.site.temporada === DEFAULT_DB.site.temporada) d.site.temporada = d.site.navidad === false ? 'ninguna' : 'navidad';
+    delete d.site.navidad;
+  }
+  if (!TEMPORADAS.includes(d.site.temporada)) d.site.temporada = 'ninguna';
   if (!('auth' in d)) d.auth = null;
   return d;
 }
@@ -187,9 +203,14 @@ function publicData() {
   return {
     site: Object.assign(site, { legalCompleto: !!(responsable && correoLegal) }),
     lealtad: db.lealtad,
+    envios: db.envios,
     categorias: db.categorias,
+    ocasiones: db.ocasiones,
+    extras: db.extras.filter(x => x.activo !== false),
     productos: db.productos.filter(p => p.visible !== false),
-    galeria: db.galeria
+    galeria: db.galeria,
+    testimonios: db.testimonios.filter(t => t.visible !== false).map(({ id, nombre, texto, foto }) => ({ id, nombre, texto, foto })),
+    pushClave: db.vapid ? db.vapid.publicKey : ''
   };
 }
 function legalData() {
@@ -201,14 +222,44 @@ function legalData() {
 }
 // Lo que ve el propio cliente de su tarjeta
 function tarjeta(c) {
-  return { id: c.id, codigo: c.codigo, nombre: c.nombre, telefono: c.telefono, sellos: c.sellos, canjes: c.canjes, creado: c.creado, lealtad: db.lealtad };
+  return {
+    id: c.id, codigo: c.codigo, nombre: c.nombre, telefono: c.telefono, sellos: c.sellos, canjes: c.canjes, creado: c.creado,
+    promos: !!c.promos, avisos: (c.push || []).length, lealtad: db.lealtad
+  };
 }
 // Lo que ve el administrador (nunca la contraseña)
 function clienteAdmin(c) {
   return {
     id: c.id, codigo: c.codigo, nombre: c.nombre, telefono: c.telefono, sellos: c.sellos, canjes: c.canjes,
-    creado: c.creado, acepto: c.acepto, historial: (c.historial || []).slice(-15)
+    creado: c.creado, acepto: c.acepto, promos: !!c.promos, promosFecha: c.promosFecha || null,
+    avisos: (c.push || []).length, historial: (c.historial || []).slice(-15)
   };
+}
+
+// ---- Notificaciones en el teléfono (Web Push) ----
+// Las claves se crean una sola vez y se guardan en la base de datos.
+function prepararPush() {
+  if (!db.vapid) db.vapid = webpush.generateVAPIDKeys();
+  webpush.setVapidDetails('mailto:avisos@deraiz.invalid', db.vapid.publicKey, db.vapid.privateKey);
+}
+// Envía un aviso a todos los teléfonos que el cliente registró; quita los que ya no existen
+async function avisar(c, titulo, texto, url = '/tarjeta') {
+  if (!c.push || !c.push.length) return 0;
+  const carga = JSON.stringify({ titulo, texto, url });
+  let enviados = 0, cambios = false;
+  for (const sub of c.push.slice()) {
+    try { await webpush.sendNotification(sub, carga, { TTL: 60 * 60 * 24 * 3 }); enviados++; }
+    catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) { c.push = c.push.filter(x => x !== sub); cambios = true; }
+      else console.error('Aviso no enviado:', e.statusCode || e.message);
+    }
+  }
+  if (cambios) await saveDb();
+  return enviados;
+}
+function suscripcionValida(sub) {
+  return sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000 &&
+    sub.keys && typeof sub.keys.p256dh === 'string' && typeof sub.keys.auth === 'string';
 }
 function registrar(c, tipo) {
   c.historial = (c.historial || []).concat({ t: Date.now(), tipo }).slice(-60);
@@ -240,6 +291,8 @@ function cleanUploads() {
   const used = new Set();
   const add = u => { if (u && u.startsWith('/uploads/')) used.add(path.basename(u)); };
   add(db.site.heroImagen);
+  db.extras.forEach(x => add(x.foto));
+  db.testimonios.forEach(t => add(t.foto));
   db.productos.forEach(p => (p.fotos || []).forEach(add));
   db.galeria.forEach(g => add(g.url));
   // Respeta las fotos recién subidas que aún no se guardan en ningún formulario
@@ -320,7 +373,9 @@ async function api(req, res, url) {
       const c = Object.assign({
         id: newId(8), codigo: nuevoCodigo(), nombre, telefono: tel, sellos: 0, canjes: 0, creado: Date.now(), historial: [],
         // Constancia de que aceptó el aviso de privacidad y los términos vigentes
-        acepto: { fecha: Date.now(), version: db.site.legalActualizado || 'inicial' }
+        acepto: { fecha: Date.now(), version: db.site.legalActualizado || 'inicial' },
+        // Permiso opcional y aparte para recibir promociones
+        promos: b.promos === true, promosFecha: b.promos === true ? Date.now() : null, push: []
       }, hashPassword(b.password));
       db.clientes.push(c); await saveDb();
       return send(res, 200, { token: tokenCliente(c), tarjeta: tarjeta(c) });
@@ -339,6 +394,26 @@ async function api(req, res, url) {
 
     if (m === 'GET' && route === '/cliente/yo') return send(res, 200, { tarjeta: tarjeta(c) });
 
+    // El cliente decide si quiere recibir promociones (puede cambiarlo cuando quiera)
+    if (m === 'PUT' && route === '/cliente/preferencias') {
+      const b = await readBody(req);
+      if (typeof b.promos === 'boolean' && b.promos !== !!c.promos) { c.promos = b.promos; c.promosFecha = Date.now(); await saveDb(); }
+      return send(res, 200, { tarjeta: tarjeta(c) });
+    }
+    // Registrar o quitar este teléfono para recibir avisos
+    if (route === '/cliente/push' && (m === 'POST' || m === 'DELETE')) {
+      const { sub } = await readBody(req);
+      if (!suscripcionValida(sub)) return send(res, 400, { error: 'No se pudo activar los avisos en este teléfono.' });
+      c.push = (c.push || []).filter(x => x.endpoint !== sub.endpoint);
+      if (m === 'POST') {
+        c.push.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
+        c.push = c.push.slice(-5);
+      }
+      await saveDb();
+      if (m === 'POST') avisar(c, 'Avisos activados', 'Te avisaremos aquí cada vez que recibas un sello.').catch(() => {});
+      return send(res, 200, { tarjeta: tarjeta(c) });
+    }
+
     // Derecho de cancelación: el cliente puede borrar su cuenta y sus datos
     if (m === 'POST' && route === '/cliente/eliminar') {
       const b = await readBody(req);
@@ -356,8 +431,8 @@ async function api(req, res, url) {
 
   if (m === 'GET' && route === '/admin') {
     return send(res, 200, {
-      site: db.site, lealtad: db.lealtad, categorias: db.categorias, productos: db.productos, galeria: db.galeria,
-      clientes: db.clientes.map(clienteAdmin)
+      site: db.site, lealtad: db.lealtad, envios: db.envios, categorias: db.categorias, ocasiones: db.ocasiones, extras: db.extras,
+      testimonios: db.testimonios, productos: db.productos, galeria: db.galeria, clientes: db.clientes.map(clienteAdmin)
     });
   }
 
@@ -385,7 +460,7 @@ async function api(req, res, url) {
     const legalAntes = [s.responsable, s.correoLegal, s.domicilioLegal].join('|');
     for (const k of CAMPOS_SITIO) if (k in b) s[k] = str(b[k]);
     if ('whatsapp' in b) s.whatsapp = soloDigitos(s.whatsapp);
-    if ('navidad' in b) s.navidad = !!b.navidad;
+    if ('temporada' in b && TEMPORADAS.includes(b.temporada)) s.temporada = b.temporada;
     if ('heroImagen' in b) s.heroImagen = typeof b.heroImagen === 'string' && (b.heroImagen === '' || b.heroImagen.startsWith('/uploads/')) ? b.heroImagen : s.heroImagen;
     // La fecha de "última actualización" de los avisos cambia cuando cambian sus datos
     if ([s.responsable, s.correoLegal, s.domicilioLegal].join('|') !== legalAntes || !s.legalActualizado) {
@@ -427,6 +502,9 @@ async function api(req, res, url) {
         return send(res, 409, { error: 'Esta tarjeta se selló hace menos de 2 minutos.', repetido: true });
       }
       c.sellos += 1; registrar(c, 'sello'); await saveDb();
+      const meta = db.lealtad.meta;
+      avisar(c, c.sellos >= meta ? 'Completaste tu tarjeta' : 'Recibiste un sello',
+        c.sellos >= meta ? `Ya tienes ${c.sellos} sellos. Pasa por tu premio: ${db.lealtad.premio}.` : `Llevas ${c.sellos} de ${meta} sellos. Gracias por tu compra.`).catch(() => {});
       return send(res, 200, clienteAdmin(c));
     }
     if (m === 'POST' && accion === 'quitar') {
@@ -437,6 +515,7 @@ async function api(req, res, url) {
     if (m === 'POST' && accion === 'canjear') {
       if (c.sellos < db.lealtad.meta) return send(res, 400, { error: 'Aún no completa los sellos para el premio.' });
       c.sellos -= db.lealtad.meta; c.canjes += 1; registrar(c, 'canje'); await saveDb();
+      avisar(c, 'Premio entregado', 'Gracias por tu preferencia. Tu tarjeta empieza de nuevo.').catch(() => {});
       return send(res, 200, clienteAdmin(c));
     }
     // Si el cliente olvidó su contraseña, el administrador le asigna una nueva en persona
@@ -446,6 +525,68 @@ async function api(req, res, url) {
       Object.assign(c, hashPassword(nueva)); await saveDb();
       return send(res, 200, { ok: true });
     }
+  }
+
+  // ---- Envíos ----
+  if (m === 'PUT' && route === '/envios') {
+    const b = await readBody(req);
+    const zonas = (Array.isArray(b.zonas) ? b.zonas : []).map(z => ({
+      id: (z && typeof z.id === 'string' && /^\w{1,20}$/.test(z.id)) ? z.id : newId(), nombre: str(z && z.nombre, 100), costo: Number(z && z.costo)
+    })).filter(z => z.nombre && Number.isFinite(z.costo) && z.costo >= 0).slice(0, 40)
+      .map(z => Object.assign(z, { costo: Math.round(z.costo * 100) / 100 }));
+    const anticipacion = Math.max(0, Math.min(240, Math.round(Number(b.anticipacion) || 0)));
+    db.envios = { recoger: b.recoger !== false, zonas, horario: str(b.horario, 300), anticipacion, notas: str(b.notas, 800) };
+    await saveDb();
+    return send(res, 200, db.envios);
+  }
+
+  // ---- Listas sencillas: ocasiones, extras y testimonios ----
+  const LISTAS = {
+    ocasiones: b => ({ nombre: str(b.nombre, 60) }),
+    extras: b => {
+      const precio = b.precio === null || b.precio === '' || b.precio === undefined ? NaN : Number(b.precio);
+      return { nombre: str(b.nombre, 80), precio: Number.isFinite(precio) && precio >= 0 ? Math.round(precio * 100) / 100 : null,
+        foto: fotosList([b.foto])[0] || '', activo: b.activo !== false };
+    },
+    testimonios: b => ({ nombre: str(b.nombre, 80), texto: str(b.texto, 600), foto: fotosList([b.foto])[0] || '', visible: b.visible !== false })
+  };
+  if ((mm = /^\/(ocasiones|extras|testimonios)(?:\/(\w+))?$/.exec(route)) && !(mm[1] === 'ocasiones' && mm[2] === 'orden')) {
+    const lista = mm[1], hacer = LISTAS[lista];
+    if (m === 'POST' && !mm[2]) {
+      const datos = hacer(await readBody(req));
+      if (!datos.nombre) return send(res, 400, { error: 'Escribe un nombre.' });
+      if (lista === 'testimonios' && !datos.texto) return send(res, 400, { error: 'Escribe el comentario del cliente.' });
+      const x = Object.assign({ id: newId(), creado: Date.now() }, datos);
+      db[lista].push(x); await saveDb(); cleanUploads();
+      return send(res, 200, x);
+    }
+    const i = db[lista].findIndex(x => x.id === mm[2]);
+    if (i < 0) return send(res, 404, { error: 'No encontrado.' });
+    if (m === 'PUT') {
+      const datos = hacer(await readBody(req));
+      if (!datos.nombre) return send(res, 400, { error: 'Escribe un nombre.' });
+      Object.assign(db[lista][i], datos); await saveDb(); cleanUploads();
+      return send(res, 200, db[lista][i]);
+    }
+    if (m === 'DELETE') {
+      const id = db[lista][i].id;
+      db[lista].splice(i, 1);
+      if (lista === 'ocasiones') db.productos.forEach(p => { p.ocasiones = (p.ocasiones || []).filter(o => o !== id); });
+      await saveDb(); cleanUploads();
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  // ---- Avisos a clientes ----
+  // Solo llegan a quien dio permiso de recibir promociones y activó los avisos en su teléfono
+  if (m === 'POST' && route === '/notificar') {
+    const b = await readBody(req);
+    const titulo = str(b.titulo, 60), texto = str(b.texto, 200);
+    if (!titulo || !texto) return send(res, 400, { error: 'Escribe el título y el mensaje.' });
+    const destino = db.clientes.filter(c => c.promos && (c.push || []).length);
+    let enviados = 0;
+    for (const c of destino) enviados += await avisar(c, titulo, texto, '/');
+    return send(res, 200, { clientes: destino.length, enviados });
   }
 
   // ---- Categorías ----
@@ -493,7 +634,14 @@ async function api(req, res, url) {
       visible: b.visible !== false,
       disponible: b.disponible !== false,
       destacado: !!b.destacado,
-      temporada: !!b.temporada
+      temporada: !!b.temporada,
+      // Tamaños con su propio precio (por ejemplo chico, mediano, grande)
+      opciones: (Array.isArray(b.opciones) ? b.opciones : []).map(o => ({
+        nombre: str(o && o.nombre, 60), precio: Number(o && o.precio)
+      })).filter(o => o.nombre && Number.isFinite(o.precio) && o.precio >= 0).slice(0, 8)
+        .map(o => ({ nombre: o.nombre, precio: Math.round(o.precio * 100) / 100 })),
+      ocasiones: (Array.isArray(b.ocasiones) ? b.ocasiones : []).filter(id => db.ocasiones.some(o => o.id === id)),
+      sinExtras: !!b.sinExtras
     });
   }
   if (m === 'POST' && route === '/productos') {
@@ -551,8 +699,45 @@ async function api(req, res, url) {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8'
+  '.ico': 'image/x-icon', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json'
 };
+
+// ---- Datos para Google y para la vista previa al compartir el enlace ----
+const escHtml = v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function metaInicio(req) {
+  const s = db.site, base = origen(req);
+  const titulo = s.nombre || 'De Raíz Florería';
+  const desc = (s.heroTexto || s.nosotros || `Catálogo de arreglos florales de ${titulo}. Haz tu pedido por WhatsApp.`).replace(/\s+/g, ' ').slice(0, 180);
+  const imagen = s.heroImagen ? base + s.heroImagen : base + '/img/compartir.jpg';
+  const redes = ['instagram', 'facebook', 'tiktok'].filter(k => s[k]).map(k => /^https?:/.test(s[k]) ? s[k]
+    : `https://${k}.com/${k === 'tiktok' ? '@' : ''}${s[k].replace(/^@/, '')}`);
+  // Ficha de negocio que Google usa en los resultados de búsqueda
+  const negocio = { '@context': 'https://schema.org', '@type': 'Florist', name: titulo, url: base + '/', image: imagen, logo: base + '/img/icono-512.png' };
+  if (s.direccion) negocio.address = s.direccion;
+  if (s.whatsapp) negocio.telephone = '+' + s.whatsapp;
+  if (redes.length) negocio.sameAs = redes;
+  return [
+    `<title>${escHtml(titulo)}</title>`,
+    `<meta name="description" content="${escHtml(desc)}">`,
+    `<link rel="canonical" href="${escHtml(base)}/">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${escHtml(titulo)}">`,
+    `<meta property="og:title" content="${escHtml(titulo)}">`,
+    `<meta property="og:description" content="${escHtml(desc)}">`,
+    `<meta property="og:url" content="${escHtml(base)}/">`,
+    `<meta property="og:image" content="${escHtml(imagen)}">`,
+    `<meta property="og:locale" content="es_MX">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    `<script type="application/ld+json">${JSON.stringify(negocio).replace(/</g, '\\u003c')}</script>`
+  ].join('\n');
+}
+function sitemap(req) {
+  const base = origen(req);
+  const urls = ['/', '/tarjeta', '/privacidad', '/terminos'].filter(u => u !== '/tarjeta' || db.lealtad.activo);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    urls.map(u => `  <url><loc>${base}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
+}
 
 async function serveFoto(res, url) {
   const nombre = path.basename(decodeURIComponent(url.pathname));
@@ -570,6 +755,23 @@ const PAGINAS = {
 
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname).replace(/\/+$/, '') || '/';
+  if (p === '/robots.txt') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${origen(req)}/sitemap.xml\n`);
+  }
+  if (p === '/sitemap.xml') {
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
+    return res.end(sitemap(req));
+  }
+  if (p === '/') {
+    // La portada lleva sus datos ya escritos para Google y las vistas previas de WhatsApp
+    return fs.readFile(path.join(PUBLIC, 'index.html'), 'utf8', (err, html) => {
+      if (err) { res.writeHead(500); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(html.replace(/<!--META-->[\s\S]*?<!--\/META-->/, metaInicio(req)));
+    });
+  }
+  if (p === '/admin.html' || p === '/admin') res.setHeader('X-Robots-Tag', 'noindex');
   p = PAGINAS[p] || p;
   const file = path.normalize(path.join(PUBLIC, p));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
@@ -624,7 +826,13 @@ const servidor = http.createServer(async (req, res) => {
   }
   db = await loadDb();
   // Clave para firmar sesiones; se crea una sola vez y se guarda
-  if (!db.secreto) { db.secreto = crypto.randomBytes(32).toString('hex'); await saveDb(); }
+  // Fecha del último cambio a los textos del aviso de privacidad y los términos
+  const TEXTOS_LEGALES = '2026-12-01';
+  let nuevo = !db.secreto || !db.vapid;
+  if (!db.site.legalActualizado || db.site.legalActualizado < TEXTOS_LEGALES) { db.site.legalActualizado = TEXTOS_LEGALES; nuevo = true; }
+  if (!db.secreto) db.secreto = crypto.randomBytes(32).toString('hex');
+  prepararPush();
+  if (nuevo) await saveDb();
   servidor.listen(PORT, () => {
     console.log('De Raíz Florería en http://localhost:' + PORT);
     console.log('Panel de administración en http://localhost:' + PORT + '/admin');

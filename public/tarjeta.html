@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tarjeta de lealtad · De Raíz Florería</title>
 <meta name="description" content="Tarjeta de lealtad de De Raíz Florería.">
-<link rel="icon" type="image/png" href="/img/logo.png">
+<link rel="icon" type="image/png" href="/img/icono-192.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#655c25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="De Raíz">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -44,6 +49,10 @@
         <label>Teléfono<input type="tel" name="telefono" autocomplete="tel" inputmode="numeric" required placeholder="10 dígitos"></label>
         <label>Contraseña<input type="password" name="password" autocomplete="new-password" required minlength="6"></label>
         <label class="acepto">
+          <input type="checkbox" name="promos">
+          <span>Quiero recibir promociones y novedades de la florería (opcional).</span>
+        </label>
+        <label class="acepto">
           <input type="checkbox" name="acepto" required>
           <span>He leído y acepto el <a href="/privacidad" target="_blank">Aviso de privacidad</a> y los <a href="/terminos" target="_blank">Términos y condiciones</a>.</span>
         </label>
@@ -78,6 +87,13 @@
     </div>
 
     <p class="condiciones" id="tCondiciones"></p>
+
+    <div class="avisos-tarjeta">
+      <h3>Avisos en tu teléfono</h3>
+      <p id="avisosTexto">Recibe un aviso cada vez que te pongamos un sello o completes tu tarjeta.</p>
+      <button class="btn btn--solido" type="button" id="activarAvisos" hidden>Activar avisos</button>
+      <label class="casilla"><input type="checkbox" id="promosCasilla"> <span>Quiero recibir promociones y novedades de la florería.</span></label>
+    </div>
 
     <div class="acciones-cuenta">
       <button type="button" id="salir">Cerrar sesión</button>
