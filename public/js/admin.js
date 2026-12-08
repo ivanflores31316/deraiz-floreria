@@ -95,7 +95,7 @@
   }
   function pintarTodo() {
     pintarProductos(); pintarCategorias(); pintarOcasiones(); pintarExtras(); llenarEnvios(); pintarGaleria();
-    pintarTestimonios(); llenarSitio(); pintarLealtad(); pintarAgenda();
+    pintarTestimonios(); llenarSitio(); pintarLealtad(); pintarAgenda(); pintarPedidos();
   }
 
   // ---------- Pestañas ----------
@@ -490,6 +490,7 @@
     if (a.estado === 'apartado' || a.estado === 'preparado') return `Hola ${nombre}, tu fecha del ${d}/${m}/${y} (folio ${a.folio}) está apartada.`;
     return `Hola ${nombre}, sobre tu folio ${a.folio}:`;
   }
+  const enlaceSeg = codigo => location.origin + '/seguimiento/' + codigo;
 
   function pintarApartados() {
     const hoy = hoyLocal();
@@ -542,7 +543,7 @@
             el('label', {}, 'Estado', estado))),
         notas,
         el('footer', { class: 'apartado__pie' },
-          el('button', { type: 'button', class: 'btn', onclick: () => window.open('https://wa.me/52' + a.cliente.telefono + '?text=' + encodeURIComponent(mensajeApartado(a)), '_blank', 'noopener') }, 'WhatsApp al cliente'),
+          el('button', { type: 'button', class: 'btn', onclick: () => window.open('https://wa.me/52' + a.cliente.telefono + '?text=' + encodeURIComponent(mensajeApartado(a) + (a.codigo ? '\nSeguimiento: ' + enlaceSeg(a.codigo) : '')), '_blank', 'noopener') }, 'WhatsApp al cliente'),
           el('span', { class: 'espacio' }),
           el('button', {
             type: 'button', class: 'enlace enlace--peligro', onclick: async () => {
@@ -559,6 +560,87 @@
       pintarApartados();
       if (!silencioso) aviso('Guardado');
     } catch (err) { aviso(err.message, true); pintarApartados(); }
+  }
+
+  // ---------- Pedidos ----------
+  const ESTADOS_PED = { recibido: 'Recibido', confirmado: 'Confirmado', preparando: 'En preparación', en_camino: 'En camino', listo: 'Listo para recoger', entregado: 'Entregado', cancelado: 'Cancelado' };
+  let filtroPedidos = 'activos';
+  $('#filtrosPedidos').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    filtroPedidos = b.dataset.f;
+    document.querySelectorAll('#filtrosPedidos button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    pintarPedidos();
+  });
+  function mensajePedido(x) {
+    const nombre = x.cliente.nombre.split(' ')[0];
+    const txt = {
+      recibido: `Hola ${nombre}, recibimos tu pedido ${x.folio}.`,
+      confirmado: `Hola ${nombre}, tu pedido ${x.folio} quedó confirmado.`,
+      preparando: `Hola ${nombre}, ya estamos preparando tu pedido ${x.folio}.`,
+      en_camino: `Hola ${nombre}, tu pedido ${x.folio} va en camino.`,
+      listo: `Hola ${nombre}, tu pedido ${x.folio} está listo para recoger.`,
+      entregado: `Hola ${nombre}, gracias por tu compra (${x.folio}).`,
+      cancelado: `Hola ${nombre}, sobre tu pedido ${x.folio}:`
+    }[x.estado];
+    return txt + '\nSeguimiento: ' + enlaceSeg(x.codigo);
+  }
+  function pintarPedidos() {
+    const abiertos = x => x.estado !== 'entregado' && x.estado !== 'cancelado';
+    let lista = D.pedidos.slice().sort((a, b) => b.creado - a.creado);
+    if (filtroPedidos === 'activos') lista = lista.filter(abiertos);
+    else if (filtroPedidos === 'nuevos') lista = lista.filter(x => x.estado === 'recibido');
+    else if (filtroPedidos === 'cerrados') lista = lista.filter(x => !abiertos(x));
+    const nuevos = D.pedidos.filter(x => x.estado === 'recibido').length;
+    $('#insigniaPedidos').hidden = !nuevos; $('#insigniaPedidos').textContent = nuevos;
+    const cont = $('#listaPedidos'); cont.innerHTML = '';
+    $('#sinPedidos').hidden = lista.length > 0;
+    lista.forEach(x => {
+      const recoge = x.entrega.tipo !== 'zona';
+      const estado = el('select', { 'aria-label': 'Estado' }, Object.entries(ESTADOS_PED)
+        .filter(([k]) => !(recoge && k === 'en_camino') && !(!recoge && k === 'listo'))
+        .map(([k, v]) => el('option', { value: k }, v)));
+      estado.value = x.estado;
+      estado.onchange = () => guardarPedido(x, { estado: estado.value });
+      const total = el('input', { type: 'number', min: 0, step: '0.01', value: x.total, 'aria-label': 'Total' });
+      total.onchange = () => guardarPedido(x, { total: total.value });
+      const notas = el('textarea', { rows: 2, maxlength: 500, placeholder: 'Notas internas (solo tú las ves)' }, x.notasInternas || '');
+      notas.onchange = () => guardarPedido(x, { notasInternas: notas.value }, true);
+      cont.append(el('article', { class: 'apartado' + (x.estado === 'recibido' ? ' apartado--pronto' : '') + (x.estado === 'cancelado' ? ' apartado--cancelado' : '') },
+        el('header', { class: 'apartado__cabeza' },
+          el('div', {}, el('div', { class: 'apartado__fecha' }, x.cliente.nombre),
+            el('div', { class: 'apartado__cuando' }, 'Pedido el ' + fechaHora(x.creado) + (x.fecha ? ' · Entrega: ' + fechaLarga(x.fecha) : ''))),
+          el('div', { class: 'apartado__folio' }, x.folio, el('span', { class: 'chip chip--' + (x.estado === 'recibido' ? 'pendiente' : x.estado === 'entregado' || x.estado === 'cancelado' ? x.estado : 'apartado') }, ESTADOS_PED[x.estado]))),
+        el('div', { class: 'apartado__cuerpo' },
+          el('div', {},
+            ...x.lineas.map(l => el('p', {}, `${l.cant} × ${l.nombre}` + [l.op, ...l.extras.map(e => 'con ' + e)].filter(Boolean).map(t => ' · ' + t).join('') +
+              (l.precio == null ? ' (a consultar)' : ' — ' + dinero.format(l.precio * l.cant)))),
+            el('p', {}, recoge ? 'Recoge en la florería' : `Envío a ${x.entrega.zona} (${dinero.format(x.entrega.costo)}): ${x.entrega.direccion}`),
+            el('p', { class: 'apartado__cliente' }, 'WhatsApp: ' + telTxt(x.cliente.telefono)),
+            x.tarjeta ? el('p', { class: 'apartado__nota' }, 'Tarjeta: ' + x.tarjeta) : null,
+            x.notas ? el('p', { class: 'apartado__nota' }, 'Notas del cliente: ' + x.notas) : null),
+          el('div', { class: 'apartado__montos' },
+            el('label', {}, x.aConsultar ? 'Total (incluye productos a consultar)' : 'Total', total),
+            el('label', {}, 'Estado', estado))),
+        notas,
+        el('footer', { class: 'apartado__pie' },
+          el('button', { type: 'button', class: 'btn', onclick: () => window.open('https://wa.me/52' + x.cliente.telefono + '?text=' + encodeURIComponent(mensajePedido(x)), '_blank', 'noopener') }, 'WhatsApp al cliente'),
+          el('a', { class: 'btn', href: '/seguimiento/' + x.codigo, target: '_blank', rel: 'noopener' }, 'Ver seguimiento'),
+          el('span', { class: 'espacio' }),
+          el('button', {
+            type: 'button', class: 'enlace enlace--peligro', onclick: async () => {
+              if (!(await preguntar(`¿Eliminar el pedido ${x.folio}? Si solo se canceló, mejor cámbialo a «Cancelado».`))) return;
+              try { await api('DELETE', '/pedidos/' + x.id); D.pedidos = D.pedidos.filter(v => v !== x); pintarPedidos(); aviso('Eliminado'); }
+              catch (err) { aviso(err.message, true); }
+            }
+          }, 'Eliminar'))));
+    });
+  }
+  async function guardarPedido(x, cambios, silencioso) {
+    try {
+      Object.assign(x, await api('PUT', '/pedidos/' + x.id, cambios));
+      pintarPedidos();
+      if (!silencioso) aviso('Guardado');
+    } catch (err) { aviso(err.message, true); pintarPedidos(); }
   }
 
   // ---------- Ocasiones ----------

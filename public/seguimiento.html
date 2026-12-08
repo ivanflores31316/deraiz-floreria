@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Seguimiento de tu pedido · De Raíz Florería</title>
+<link rel="icon" type="image/png" href="/img/icono-192.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#655c25">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/sitio.css">
+</head>
+<body>
+<header class="cabecera cabecera--simple">
+  <div class="cabecera__in">
+    <a href="/" class="cabecera__logo" aria-label="Inicio"><img src="/img/logo.png" alt="De Raíz Florería"></a>
+    <a href="/" class="volver">Volver a la tienda</a>
+  </div>
+  <div class="guirnalda" aria-hidden="true"></div>
+</header>
+
+<main class="interior interior--estrecho seguimiento">
+  <p class="vacio" id="cargando">Cargando...</p>
+
+  <section id="sinCodigo" hidden>
+    <h1>Seguimiento</h1>
+    <p class="intro" id="sinCodigoTexto">Abre el enlace de seguimiento que viene en tu mensaje de WhatsApp.</p>
+    <ul class="seg-mis" id="misPedidos"></ul>
+  </section>
+
+  <section id="vista" hidden>
+    <p class="seg-folio">Folio <strong id="sFolio"></strong></p>
+    <h1 id="sTitulo"></h1>
+    <p class="intro" id="sIntro"></p>
+
+    <ol class="seg-pasos" id="sPasos"></ol>
+
+    <div class="caja seg-detalle">
+      <h2>Detalle</h2>
+      <ul class="seg-lineas" id="sLineas"></ul>
+      <dl class="seg-datos" id="sDatos"></dl>
+    </div>
+
+    <a class="btn btn--whats btn--ancho" id="sWhats" target="_blank" rel="noopener" hidden>¿Dudas? Escríbenos por WhatsApp</a>
+    <p class="nota-campo seg-actualizado" id="sActualizado"></p>
+  </section>
+</main>
+
+<footer class="pie pie--simple">
+  <div class="pie__legal">
+    <p>&copy; <span id="anio"></span> De Raíz Florería</p>
+    <nav class="pie__enlaces">
+      <a href="/privacidad">Aviso de privacidad</a>
+      <a href="/terminos">Términos y condiciones</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/js/adornos.js"></script>
+<script src="/js/seguimiento.js"></script>
+</body>
+</html>

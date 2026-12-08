@@ -170,6 +170,12 @@
       if (cuerpo.notas.trim()) t.push('Notas: ' + cuerpo.notas.trim());
       t.push('');
       t.push('Mi nombre: ' + cuerpo.nombre.trim());
+      t.push('Seguimiento: ' + location.origin + '/seguimiento/' + j.codigo);
+      try {
+        const mis = JSON.parse(localStorage.getItem('deraiz-mis-pedidos') || '[]');
+        localStorage.setItem('deraiz-mis-pedidos', JSON.stringify([{ folio: j.folio, codigo: j.codigo, creado: Date.now() }, ...mis].slice(0, 10)));
+      } catch {}
+      $('#listoSeg').href = '/seguimiento/' + j.codigo;
 
       $('#folio').textContent = j.folio;
       $('#listoTexto').textContent = j.total != null

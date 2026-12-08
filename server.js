@@ -68,6 +68,9 @@ const DEFAULT_DB = {
   agenda: { activo: false, anticipo: 50, politica: '' },
   apartados: [],
   folio: 0,
+  // Pedidos del carrito, con su seguimiento
+  pedidos: [],
+  folioPedido: 0,
   productos: [],
   galeria: [],
   clientes: [],
@@ -84,9 +87,15 @@ function normalizar(d) {
   d.lealtad = Object.assign({}, DEFAULT_DB.lealtad, d.lealtad);
   d.envios = Object.assign({}, DEFAULT_DB.envios, d.envios);
   if (!Array.isArray(d.envios.zonas)) d.envios.zonas = [];
-  for (const k of ['categorias', 'productos', 'galeria', 'clientes', 'ocasiones', 'extras', 'testimonios', 'apartados']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['categorias', 'productos', 'galeria', 'clientes', 'ocasiones', 'extras', 'testimonios', 'apartados', 'pedidos']) if (!Array.isArray(d[k])) d[k] = [];
   d.agenda = Object.assign({}, DEFAULT_DB.agenda, d.agenda);
   if (!Number.isFinite(d.folio)) d.folio = 0;
+  if (!Number.isFinite(d.folioPedido)) d.folioPedido = 0;
+  // Cada apartado tiene su código de seguimiento e historial de estados
+  d.apartados.forEach(a => {
+    if (!a.codigo) a.codigo = crypto.randomBytes(8).toString('base64url');
+    if (!Array.isArray(a.historial)) a.historial = [{ estado: a.estado, t: a.creado }];
+  });
   // Antes solo existía el interruptor navideño
   if ('navidad' in d.site) {
     if (!TEMPORADAS.includes(d.site.temporada) || d.site.temporada === DEFAULT_DB.site.temporada) d.site.temporada = d.site.navidad === false ? 'ninguna' : 'navidad';
@@ -322,12 +331,71 @@ function armarApartado(b) {
     }
   };
 }
-// Datos personales de apartados viejos: se borran 6 meses después de la fecha
+// Datos personales de apartados y pedidos viejos: se borran a los 6 meses
 function limpiarApartados() {
   const limite = new Date(Date.now() - 183 * 24 * HORA).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
-  const antes = db.apartados.length;
+  const antes = db.apartados.length + db.pedidos.length;
   db.apartados = db.apartados.filter(a => a.fecha >= limite);
-  return antes !== db.apartados.length;
+  db.pedidos = db.pedidos.filter(x => x.creado >= Date.now() - 183 * 24 * HORA);
+  return antes !== db.apartados.length + db.pedidos.length;
+}
+
+// ---- Pedidos del carrito ----
+const ESTADOS_PEDIDO = ['recibido', 'confirmado', 'preparando', 'en_camino', 'listo', 'entregado', 'cancelado'];
+const codigoSeguimiento = () => crypto.randomBytes(8).toString('base64url');
+function armarPedido(b) {
+  const errores = [];
+  const nombre = str(b.nombre, 80), tel = telefono10(b.telefono);
+  if (nombre.length < 2) errores.push('Escribe tu nombre.');
+  if (tel.length !== 10) errores.push('Escribe tu WhatsApp a 10 dígitos.');
+  const lineas = [];
+  for (const l of (Array.isArray(b.lineas) ? b.lineas : []).slice(0, 30)) {
+    const p = db.productos.find(x => x.id === (l && l.id) && x.visible !== false && x.disponible !== false);
+    if (!p) { errores.push('Uno de los productos ya no está disponible. Revisa tu pedido.'); break; }
+    const cant = Math.max(1, Math.min(99, Math.round(Number(l.cant) || 1)));
+    let precio = p.precio, op = '';
+    if (p.opciones && p.opciones.length) {
+      const o = p.opciones.find(x => x.nombre === l.op) || p.opciones[0];
+      precio = o.precio; op = p.opciones.length > 1 ? o.nombre : '';
+    }
+    const extras = p.sinExtras ? [] : (Array.isArray(l.ex) ? l.ex : []).map(id => db.extras.find(x => x.id === id && x.activo !== false)).filter(Boolean);
+    for (const x of extras) precio = precio == null || x.precio == null ? null : precio + x.precio;
+    lineas.push({ id: p.id, nombre: p.nombre, op, extras: extras.map(x => x.nombre), cant, precio: precio == null ? null : redondear(precio) });
+  }
+  if (!lineas.length && !errores.length) errores.push('Tu pedido está vacío.');
+  let entrega = { tipo: 'recoger', zona: '', costo: 0, direccion: '' };
+  if (b.entrega && b.entrega !== 'recoger') {
+    const z = db.envios.zonas.find(x => x.id === b.entrega);
+    if (!z) errores.push('Elige una zona de entrega válida.');
+    else {
+      const dir = str(b.direccion, 300);
+      if (dir.length < 5) errores.push('Escribe la dirección de entrega.');
+      entrega = { tipo: 'zona', zona: z.nombre, costo: z.costo, direccion: dir };
+    }
+  }
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.fecha) ? b.fecha : '';
+  const conPrecio = lineas.filter(l => l.precio != null);
+  const total = redondear(conPrecio.reduce((a, l) => a + l.precio * l.cant, 0) + entrega.costo);
+  return {
+    errores,
+    pedido: {
+      cliente: { nombre, telefono: tel }, lineas, entrega, fecha, tarjeta: str(b.tarjeta, 300), notas: str(b.notas, 500),
+      total, aConsultar: conPrecio.length < lineas.length
+    }
+  };
+}
+// Lo que ve cualquiera con el enlace de seguimiento: sin teléfono ni dirección
+function seguimientoPublico(x, tipo) {
+  const base = { tipo, folio: x.folio, estado: x.estado, historial: x.historial || [], creado: x.creado, nombre: x.cliente.nombre.split(' ')[0],
+    entrega: { tipo: x.entrega.tipo, zona: x.entrega.zona }, fecha: x.fecha, total: x.total };
+  if (tipo === 'pedido') return Object.assign(base, {
+    lineas: x.lineas.map(l => ({ cant: l.cant, nombre: l.nombre, detalle: [l.op, ...l.extras.map(e => 'con ' + e)].filter(Boolean).join(', ') })),
+    aConsultar: x.aConsultar
+  });
+  return Object.assign(base, {
+    horario: x.horario, ocasion: x.ocasion, para: x.para.split(' ')[0], anticipo: x.anticipo, anticipoPagado: (x.anticipoRecibido || 0) > 0,
+    lineas: [{ cant: 1, nombre: x.producto.nombre, detalle: [x.producto.op, ...x.extras.map(e => 'con ' + e.nombre)].filter(Boolean).join(', ') }]
+  });
 }
 
 function suscripcionValida(sub) {
@@ -508,10 +576,39 @@ async function api(req, res, url) {
     db.folio += 1;
     const a = Object.assign({
       id: newId(), folio: 'F-' + String(db.folio).padStart(4, '0'), creado: Date.now(), estado: 'pendiente', anticipoRecibido: 0,
+      codigo: codigoSeguimiento(), historial: [{ estado: 'pendiente', t: Date.now() }],
       notasInternas: '', acepto: { fecha: Date.now(), version: db.site.legalActualizado || 'inicial' }
     }, apartado);
     db.apartados.push(a); await saveDb();
-    return send(res, 200, { folio: a.folio, total: a.total, anticipo: a.anticipo, porcentaje: db.agenda.anticipo });
+    return send(res, 200, { folio: a.folio, codigo: a.codigo, total: a.total, anticipo: a.anticipo, porcentaje: db.agenda.anticipo });
+  }
+
+  // ---- Pedidos del carrito ----
+  if (m === 'POST' && route === '/pedidos') {
+    if (!db.site.whatsapp) return send(res, 403, { error: 'Los pedidos en línea no están disponibles por el momento.' });
+    if (excedido(req, 'pedido', 10, HORA)) return send(res, 429, { error: MUCHOS });
+    const b = await readBody(req);
+    if (b.sitio) return send(res, 200, { ok: true }); // campo trampa: lo llenan solo los robots
+    const { errores, pedido } = armarPedido(b);
+    if (errores.length) return send(res, 400, { error: errores[0] });
+    db.folioPedido += 1;
+    const x = Object.assign({
+      id: newId(), folio: 'P-' + String(db.folioPedido).padStart(4, '0'), codigo: codigoSeguimiento(), creado: Date.now(),
+      estado: 'recibido', historial: [{ estado: 'recibido', t: Date.now() }], notasInternas: '',
+      acepto: { fecha: Date.now(), version: db.site.legalActualizado || 'inicial' }
+    }, pedido);
+    db.pedidos.push(x); await saveDb();
+    return send(res, 200, { folio: x.folio, codigo: x.codigo, total: x.total, aConsultar: x.aConsultar });
+  }
+
+  // ---- Seguimiento público (con el código del enlace) ----
+  if (m === 'GET' && (mm = /^\/seguimiento\/([\w-]{8,20})$/.exec(route))) {
+    if (excedido(req, 'seguimiento', 120, HORA)) return send(res, 429, { error: MUCHOS });
+    const x = db.pedidos.find(v => v.codigo === mm[1]);
+    if (x) return send(res, 200, seguimientoPublico(x, 'pedido'));
+    const a = db.apartados.find(v => v.codigo === mm[1]);
+    if (a) return send(res, 200, seguimientoPublico(a, 'apartado'));
+    return send(res, 404, { error: 'No encontramos ese pedido. Revisa el enlace.' });
   }
 
   // ================= Solo administrador =================
@@ -523,7 +620,7 @@ async function api(req, res, url) {
     return send(res, 200, {
       site: db.site, lealtad: db.lealtad, envios: db.envios, categorias: db.categorias, ocasiones: db.ocasiones, extras: db.extras,
       testimonios: db.testimonios, productos: db.productos, galeria: db.galeria, clientes: db.clientes.map(clienteAdmin),
-      agenda: db.agenda, apartados: db.apartados
+      agenda: db.agenda, apartados: db.apartados, pedidos: db.pedidos
     });
   }
 
@@ -634,13 +731,17 @@ async function api(req, res, url) {
       const b = await readBody(req);
       if ('estado' in b) {
         if (!ESTADOS.includes(b.estado)) return send(res, 400, { error: 'Estado no válido.' });
+        if (a.estado !== b.estado) a.historial = (a.historial || []).concat({ estado: b.estado, t: Date.now() }).slice(-20);
         a.estado = b.estado;
       }
       if ('anticipoRecibido' in b) {
         const v = Number(b.anticipoRecibido);
         if (!Number.isFinite(v) || v < 0) return send(res, 400, { error: 'Escribe una cantidad válida.' });
         a.anticipoRecibido = redondear(v);
-        if (a.anticipoRecibido > 0 && a.estado === 'pendiente') a.estado = 'apartado';
+        if (a.anticipoRecibido > 0 && a.estado === 'pendiente') {
+          a.estado = 'apartado';
+          a.historial = (a.historial || []).concat({ estado: 'apartado', t: Date.now() }).slice(-20);
+        }
       }
       if ('total' in b) {
         const v = b.total === '' || b.total === null ? null : Number(b.total);
@@ -654,6 +755,32 @@ async function api(req, res, url) {
     }
     if (m === 'DELETE') {
       db.apartados = db.apartados.filter(x => x !== a); await saveDb();
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  // ---- Pedidos ----
+  if ((mm = /^\/pedidos\/(\w+)$/.exec(route))) {
+    const x = db.pedidos.find(v => v.id === mm[1]);
+    if (!x) return send(res, 404, { error: 'No encontrado.' });
+    if (m === 'PUT') {
+      const b = await readBody(req);
+      if ('estado' in b) {
+        if (!ESTADOS_PEDIDO.includes(b.estado)) return send(res, 400, { error: 'Estado no válido.' });
+        if (x.estado !== b.estado) x.historial = (x.historial || []).concat({ estado: b.estado, t: Date.now() }).slice(-20);
+        x.estado = b.estado;
+      }
+      if ('total' in b) {
+        const v = Number(b.total);
+        if (!Number.isFinite(v) || v < 0) return send(res, 400, { error: 'Escribe un total válido.' });
+        x.total = redondear(v); x.aConsultar = false;
+      }
+      if ('notasInternas' in b) x.notasInternas = str(b.notasInternas, 500);
+      await saveDb();
+      return send(res, 200, x);
+    }
+    if (m === 'DELETE') {
+      db.pedidos = db.pedidos.filter(v => v !== x); await saveDb();
       return send(res, 200, { ok: true });
     }
   }
@@ -881,7 +1008,7 @@ async function serveFoto(res, url) {
 // Direcciones amigables de las páginas
 const PAGINAS = {
   '/': '/index.html', '/admin': '/admin.html', '/tarjeta': '/tarjeta.html',
-  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html'
+  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html', '/seguimiento': '/seguimiento.html'
 };
 
 function serveStatic(req, res, url) {
@@ -903,6 +1030,7 @@ function serveStatic(req, res, url) {
     });
   }
   if (p === '/admin.html' || p === '/admin') res.setHeader('X-Robots-Tag', 'noindex');
+  if (/^\/seguimiento\/[\w-]+$/.test(p)) p = '/seguimiento';
   p = PAGINAS[p] || p;
   const file = path.normalize(path.join(PUBLIC, p));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
@@ -958,7 +1086,7 @@ const servidor = http.createServer(async (req, res) => {
   db = await loadDb();
   // Clave para firmar sesiones; se crea una sola vez y se guarda
   // Fecha del último cambio a los textos del aviso de privacidad y los términos
-  const TEXTOS_LEGALES = '2026-12-07';
+  const TEXTOS_LEGALES = '2026-12-08';
   let nuevo = !db.secreto || !db.vapid;
   if (limpiarApartados()) nuevo = true;
   if (!db.site.legalActualizado || db.site.legalActualizado < TEXTOS_LEGALES) { db.site.legalActualizado = TEXTOS_LEGALES; nuevo = true; }

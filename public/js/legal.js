@@ -47,13 +47,14 @@
       'Si lo aceptas, tu permiso para recibir promociones y la fecha en que lo diste o lo retiraste.',
       'Si activas los avisos en tu teléfono, un identificador técnico que nos da tu navegador para enviarte notificaciones. No incluye tu número ni tu ubicación.']);
     p('Si agendas una fecha especial guardamos: tu nombre y tu WhatsApp; el nombre de quien recibe; la fecha, el horario y la dirección de entrega; el mensaje para la tarjeta y tus notas; y el registro del anticipo y del estado de tu pedido. Si nos compartes los datos de otra persona, lo haces solo para que le entreguemos el regalo; solo los usamos para eso. Estos datos se borran automáticamente seis meses después de la fecha agendada.');
-    p('Cuando haces un pedido, la lista de productos se guarda solo en tu navegador. Los datos que escribes en el formulario de pedido (nombre, forma de entrega, dirección de entrega, fecha, mensaje para la tarjeta y notas) se envían directamente por WhatsApp y no se almacenan en este sitio. Lo que compartas por WhatsApp se rige además por las políticas de ese servicio.');
+    p('Cuando envías un pedido guardamos, para prepararlo y darle seguimiento: tu nombre y tu WhatsApp; los productos que pediste; la forma, la dirección y la fecha de entrega; el mensaje para la tarjeta y tus notas; y el estado de tu pedido. Estos datos se borran automáticamente seis meses después de hacer el pedido.');
+    p('Tu pedido tiene un enlace de seguimiento privado. Quien tenga ese enlace puede ver el estado y los productos, pero no tu teléfono ni tu dirección. Lo que compartas por WhatsApp se rige además por las políticas de ese servicio.');
     p('No recabamos datos personales sensibles ni datos financieros o bancarios. Este sitio no cobra ni procesa pagos.');
 
     h2('Para qué los usamos');
     ul(['Crear y administrar tu tarjeta de lealtad.',
       'Identificarte en tienda para registrar tus sellos y entregarte tus premios.',
-      'Atender tus pedidos, dudas y aclaraciones.',
+      'Preparar y entregar tus pedidos, mostrarte su estado en la página de seguimiento y atender tus dudas y aclaraciones.',
       'Preparar y entregar los ramos de las fechas que agendes, y llevar el control de su anticipo.',
       'Comunicarnos contigo sobre tu tarjeta cuando sea necesario.',
       'Si activas los avisos, notificarte cuando recibas un sello o completes tu tarjeta.']);
@@ -70,7 +71,7 @@
     p('También puedes borrar tu cuenta tú mismo en cualquier momento desde la página de la tarjeta de lealtad, con la opción «Eliminar mi cuenta». Tus datos se eliminan de inmediato.');
 
     h2('Almacenamiento en tu navegador');
-    p('Este sitio usa el almacenamiento local de tu navegador solo para guardar tu pedido en curso, mantener abierta la sesión de tu tarjeta y recordar que ya viste el aviso sobre datos. No usamos cookies de publicidad, de rastreo ni herramientas de analítica.');
+    p('Este sitio usa el almacenamiento local de tu navegador solo para guardar tu carrito, recordar los folios de los pedidos que hiciste desde ese teléfono, mantener abierta la sesión de tu tarjeta y recordar que ya viste el aviso sobre datos. No usamos cookies de publicidad, de rastreo ni herramientas de analítica.');
 
     h2('Cambios a este aviso');
     p('Cualquier cambio a este aviso se publicará en esta misma página, con su fecha de actualización.');
@@ -100,7 +101,7 @@
     p(ag.politica || 'Las condiciones de cancelación y de devolución del anticipo te las confirmamos por WhatsApp al apartar tu fecha.');
 
     h2('Pedidos');
-    p('Los pedidos se solicitan por WhatsApp. Tu pedido queda confirmado solo cuando te lo confirmamos por ese medio, junto con el precio final, el costo de envío si aplica, la forma de pago y la fecha y hora de entrega. Enviar un pedido desde este sitio no genera ningún cargo.');
+    p('Los pedidos se solicitan por WhatsApp. Tu pedido queda confirmado solo cuando te lo confirmamos por ese medio, junto con el precio final, el costo de envío si aplica, la forma de pago y la fecha y hora de entrega. Enviar un pedido desde este sitio no genera ningún cargo. Cada pedido recibe un folio y un enlace para que veas su estado.');
 
     h2('Tarjeta de lealtad');
     ul(['La tarjeta es personal e intransferible.',

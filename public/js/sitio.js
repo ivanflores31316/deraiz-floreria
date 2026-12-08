@@ -406,6 +406,7 @@
   }
 
   function abrirPedido() {
+    if (!$('#pedidoListo').hidden && lineas().length) vistaListo(false);
     $('#pedido').classList.add('abierto'); $('#pedido').setAttribute('aria-hidden', 'false'); $('#velo').hidden = false;
     document.body.style.overflow = 'hidden';
   }
@@ -418,38 +419,93 @@
   $('#velo').onclick = cerrarPedido;
   addEventListener('keydown', e => { if (e.key === 'Escape') cerrarPedido(); });
 
-  $('#pedidoForm').addEventListener('submit', e => {
+  // ---------- Enviar el pedido: se registra con folio y se manda por WhatsApp ----------
+  const CLAVE_MIS = 'deraiz-mis-pedidos';
+  const misPedidos = () => { try { return JSON.parse(localStorage.getItem(CLAVE_MIS)) || []; } catch { return []; } };
+  const ESTADO_TXT = {
+    recibido: 'Recibido', confirmado: 'Confirmado', preparando: 'En preparación', en_camino: 'En camino', listo: 'Listo para recoger',
+    entregado: 'Entregado', cancelado: 'Cancelado', pendiente: 'Esperando anticipo', apartado: 'Fecha apartada', preparado: 'Preparado'
+  };
+  async function pintarRecientes() {
+    const lista = misPedidos();
+    $('#pedidosRecientes').hidden = !lista.length;
+    const ul = $('#listaRecientes'); ul.innerHTML = '';
+    for (const x of lista.slice(0, 5)) {
+      const estado = el('span', { class: 'reciente__estado' }, '');
+      ul.append(el('li', {}, el('a', { href: '/seguimiento/' + x.codigo }, el('strong', {}, x.folio),
+        el('span', {}, new Date(x.creado).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })), estado)));
+      fetch('/api/seguimiento/' + x.codigo).then(r => r.ok ? r.json() : null).then(d => { if (d) estado.textContent = ESTADO_TXT[d.estado] || ''; }).catch(() => {});
+    }
+  }
+
+  function vistaListo(ver) {
+    $('#pedidoListo').hidden = !ver;
+    $('#pedidoCuerpo').hidden = ver; $('#pedidoPie').hidden = ver;
+  }
+  $('#nuevoPedido').onclick = () => { vistaListo(false); pintarPedido(); pintarRecientes(); };
+
+  $('#pedidoForm').addEventListener('submit', async e => {
     e.preventDefault();
     const ls = lineas();
     if (!ls.length || !datos.site.whatsapp) return;
     const f = e.target;
-    const t = [];
-    t.push(datos.site.mensajeWhatsapp || 'Hola, me gustaría hacer el siguiente pedido:');
-    t.push('');
-    ls.forEach(l => {
-      const unit = precioLinea(l), det = detalleLinea(l);
-      t.push(`- ${l.cant} x ${l.p.nombre}` + (det ? ` (${det})` : '') + (unit != null ? `: ${dinero.format(unit * l.cant)}` : ': precio a consultar'));
-    });
-    const z = zonaElegida();
-    const conPrecio = ls.filter(l => precioLinea(l) != null);
-    t.push('');
-    if (z) t.push(`Envío a ${z.nombre}: ${z.costo ? dinero.format(z.costo) : 'sin costo'}`);
-    else if ($('#pedidoForm').entrega.options.length) t.push('Entrega: recoger en tienda');
-    if (conPrecio.length) {
-      t.push('Total estimado: ' + dinero.format(conPrecio.reduce((a, l) => a + precioLinea(l) * l.cant, 0) + (z ? z.costo : 0)) +
-        (conPrecio.length < ls.length ? ' (más productos a consultar)' : ''));
-    }
-    t.push('');
-    t.push('Nombre: ' + f.nombre.value.trim());
-    if (z && f.direccion.value.trim()) t.push('Dirección de entrega: ' + f.direccion.value.trim());
-    if (f.fecha.value) {
-      const [a, m, d] = f.fecha.value.split('-');
-      t.push('Fecha de entrega: ' + `${d}/${m}/${a}`);
-    }
-    if (f.tarjeta.value.trim()) t.push('Mensaje para la tarjeta: ' + f.tarjeta.value.trim());
-    if (f.notas.value.trim()) t.push('Notas: ' + f.notas.value.trim());
-    window.open('https://wa.me/' + datos.site.whatsapp + '?text=' + encodeURIComponent(t.join('\n')), '_blank', 'noopener');
+    $('#errorPedido').textContent = '';
+    const b = $('#enviarPedido'); b.disabled = true;
+    try {
+      const r = await fetch('/api/pedidos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lineas: ls.map(l => ({ id: l.id, cant: l.cant, op: l.op, ex: l.ex })),
+          nombre: f.nombre.value, telefono: f.telefono.value, entrega: f.entrega.value, direccion: f.direccion.value,
+          fecha: f.fecha.value, tarjeta: f.tarjeta.value, notas: f.notas.value, sitio: f.sitio.value
+        })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'No se pudo enviar tu pedido. Intenta de nuevo.');
+
+      const enlace = location.origin + '/seguimiento/' + j.codigo;
+      const t = [];
+      t.push(datos.site.mensajeWhatsapp || 'Hola, me gustaría hacer el siguiente pedido:');
+      t.push(`Folio: ${j.folio}`);
+      t.push('');
+      ls.forEach(l => {
+        const unit = precioLinea(l), det = detalleLinea(l);
+        t.push(`- ${l.cant} x ${l.p.nombre}` + (det ? ` (${det})` : '') + (unit != null ? `: ${dinero.format(unit * l.cant)}` : ': precio a consultar'));
+      });
+      const z = zonaElegida();
+      t.push('');
+      if (z) t.push(`Envío a ${z.nombre}: ${z.costo ? dinero.format(z.costo) : 'sin costo'}`);
+      else if (f.entrega.options.length) t.push('Entrega: recoger en tienda');
+      t.push('Total estimado: ' + dinero.format(j.total) + (j.aConsultar ? ' (más productos a consultar)' : ''));
+      t.push('');
+      t.push('Nombre: ' + f.nombre.value.trim());
+      if (z && f.direccion.value.trim()) t.push('Dirección de entrega: ' + f.direccion.value.trim());
+      if (f.fecha.value) {
+        const [a, m, d] = f.fecha.value.split('-');
+        t.push('Fecha de entrega: ' + `${d}/${m}/${a}`);
+      }
+      if (f.tarjeta.value.trim()) t.push('Mensaje para la tarjeta: ' + f.tarjeta.value.trim());
+      if (f.notas.value.trim()) t.push('Notas: ' + f.notas.value.trim());
+      t.push('');
+      t.push('Seguimiento: ' + enlace);
+
+      // Guardar el folio en este teléfono y vaciar el carrito
+      try {
+        const mis = [{ folio: j.folio, codigo: j.codigo, creado: Date.now() }, ...misPedidos()].slice(0, 10);
+        localStorage.setItem(CLAVE_MIS, JSON.stringify(mis));
+      } catch {}
+      pedido = []; guardar(); pintarPedido();
+      f.tarjeta.value = ''; f.notas.value = '';
+
+      $('#listoFolio').textContent = j.folio;
+      $('#listoWhatsPedido').href = 'https://wa.me/' + datos.site.whatsapp + '?text=' + encodeURIComponent(t.join('\n'));
+      $('#listoSeguimiento').href = '/seguimiento/' + j.codigo;
+      vistaListo(true);
+    } catch (err) {
+      $('#errorPedido').textContent = err.message;
+    } finally { b.disabled = !lineas().length; }
   });
+  pintarRecientes();
 
   cargar().catch(() => { $('#vacioCatalogo').hidden = false; $('#vacioCatalogo').textContent = 'No se pudo cargar el catálogo. Intenta de nuevo más tarde.'; });
 })();

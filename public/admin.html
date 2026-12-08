@@ -32,6 +32,7 @@
     <img src="/img/logo-claro.png" alt="De Raíz Florería" class="lateral__logo">
     <nav class="lateral__nav" id="pestanas">
       <button data-p="productos" aria-current="true">Productos</button>
+      <button data-p="pedidos">Pedidos <span class="insignia" id="insigniaPedidos" hidden></span></button>
       <button data-p="agenda">Fechas agendadas <span class="insignia" id="insigniaAgenda" hidden></span></button>
       <button data-p="categorias">Categorías y ocasiones</button>
       <button data-p="extras">Extras</button>
@@ -61,6 +62,21 @@
       </div>
       <div class="tabla" id="listaProductos"></div>
       <p class="vacio" id="sinProductos" hidden>Aún no hay productos. Crea el primero con el botón «Nuevo producto».</p>
+    </section>
+
+    <!-- Pedidos -->
+    <section data-seccion="pedidos" hidden>
+      <header class="encabezado">
+        <div><h2>Pedidos</h2><p>Pedidos enviados desde el carrito. Al cambiar el estado, el cliente lo ve en su página de seguimiento.</p></div>
+      </header>
+      <div class="filtros-agenda" id="filtrosPedidos">
+        <button type="button" data-f="activos" aria-pressed="true">En curso</button>
+        <button type="button" data-f="nuevos" aria-pressed="false">Nuevos</button>
+        <button type="button" data-f="cerrados" aria-pressed="false">Entregados y cancelados</button>
+        <button type="button" data-f="todos" aria-pressed="false">Todos</button>
+      </div>
+      <div class="agenda-lista" id="listaPedidos"></div>
+      <p class="vacio" id="sinPedidos" hidden>No hay pedidos en esta vista.</p>
     </section>
 
     <!-- Fechas agendadas -->

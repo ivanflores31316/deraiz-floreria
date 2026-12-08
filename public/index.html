@@ -173,25 +173,49 @@
 
 <!-- Pedido -->
 <div class="velo" id="velo" hidden></div>
-<aside class="pedido" id="pedido" aria-hidden="true">
+<aside class="pedido" id="pedido" aria-hidden="true" aria-labelledby="tituloPedido">
   <div class="pedido__cabeza">
-    <h3>Mi pedido</h3>
+    <h3 id="tituloPedido">Mi pedido</h3>
     <button class="modal__cerrar" type="button" id="cerrarPedido" aria-label="Cerrar">&times;</button>
   </div>
-  <div class="pedido__lista" id="pedidoLista"></div>
-  <form class="pedido__form" id="pedidoForm">
+
+  <div class="pedido__cuerpo" id="pedidoCuerpo">
+    <div class="pedido__lista" id="pedidoLista"></div>
+
+    <form class="pedido__form" id="pedidoForm" novalidate>
+      <h4 class="pedido__subtitulo">Datos para tu pedido</h4>
+      <label>Nombre<input name="nombre" autocomplete="name" required maxlength="80"></label>
+      <label>Tu WhatsApp<input name="telefono" type="tel" inputmode="numeric" autocomplete="tel" required placeholder="10 dígitos"></label>
+      <label id="campoEntrega">Entrega<select name="entrega"></select></label>
+      <label id="campoDireccion" hidden>Dirección de entrega<textarea name="direccion" rows="2" autocomplete="street-address" maxlength="300"></textarea></label>
+      <label>Fecha de entrega<input name="fecha" type="date"></label>
+      <p class="pedido__nota" id="notaEntrega"></p>
+      <label>Mensaje para la tarjeta<textarea name="tarjeta" rows="2" maxlength="300"></textarea></label>
+      <label>Notas<textarea name="notas" rows="2" maxlength="500"></textarea></label>
+      <label class="trampa" aria-hidden="true">No llenar<input name="sitio" tabindex="-1" autocomplete="off"></label>
+      <p class="pedido__aviso" id="sinWhats" hidden>Los pedidos en línea no están disponibles por el momento.</p>
+    </form>
+
+    <section class="pedido__recientes" id="pedidosRecientes" hidden>
+      <h4 class="pedido__subtitulo">Mis pedidos</h4>
+      <ul id="listaRecientes"></ul>
+    </section>
+  </div>
+
+  <div class="pedido__pie" id="pedidoPie">
     <div class="pedido__total"><span>Total estimado</span><strong id="pedidoTotal"></strong></div>
-    <label>Nombre<input name="nombre" autocomplete="name" required></label>
-    <label id="campoEntrega">Entrega<select name="entrega"></select></label>
-    <label id="campoDireccion" hidden>Dirección de entrega<textarea name="direccion" rows="2" autocomplete="street-address"></textarea></label>
-    <label>Fecha de entrega<input name="fecha" type="date"></label>
-    <p class="pedido__nota" id="notaEntrega"></p>
-    <label>Mensaje para la tarjeta<textarea name="tarjeta" rows="2"></textarea></label>
-    <label>Notas<textarea name="notas" rows="2"></textarea></label>
-    <button class="btn btn--whats" type="submit" id="enviarPedido">Enviar pedido por WhatsApp</button>
-    <p class="pedido__legal">Tu pedido se envía por WhatsApp y no se guarda en este sitio. Al enviarlo aceptas los <a href="/terminos" target="_blank">Términos</a> y el <a href="/privacidad" target="_blank">Aviso de privacidad</a>.</p>
-    <p class="pedido__aviso" id="sinWhats" hidden>Los pedidos en línea no están disponibles por el momento.</p>
-  </form>
+    <p class="error-form" id="errorPedido" role="alert"></p>
+    <button class="btn btn--whats" type="submit" form="pedidoForm" id="enviarPedido">Enviar pedido por WhatsApp</button>
+    <p class="pedido__legal">Tu pedido se registra con un folio para que puedas darle seguimiento. Al enviarlo aceptas los <a href="/terminos" target="_blank">Términos</a> y el <a href="/privacidad" target="_blank">Aviso de privacidad</a>.</p>
+  </div>
+
+  <div class="pedido__listo" id="pedidoListo" hidden>
+    <p class="pedido__folio">Folio <strong id="listoFolio"></strong></p>
+    <p>Tu pedido quedó registrado. Envíalo por WhatsApp para que lo confirmemos.</p>
+    <a class="btn btn--whats" id="listoWhatsPedido" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+    <a class="btn" id="listoSeguimiento">Ver el seguimiento</a>
+    <button type="button" class="enlace-simple" id="nuevoPedido">Hacer otro pedido</button>
+  </div>
 </aside>
 
 <!-- Visor de galería -->
@@ -203,7 +227,7 @@
 <div class="aviso-flotante" id="toast" role="status"></div>
 
 <div class="aviso-datos" id="avisoDatos" hidden>
-  <p>Este sitio guarda tu pedido en tu propio navegador para que no se pierda. No usamos cookies de publicidad ni de rastreo. Consulta el <a href="/privacidad">Aviso de privacidad</a>.</p>
+  <p>Este sitio guarda tu carrito y tus folios en tu propio navegador para que no se pierdan. No usamos cookies de publicidad ni de rastreo. Consulta el <a href="/privacidad">Aviso de privacidad</a>.</p>
   <button class="btn btn--solido" type="button" id="avisoDatosOk">Entendido</button>
 </div>
 
