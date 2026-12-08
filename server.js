@@ -74,6 +74,8 @@ const DEFAULT_DB = {
   productos: [],
   galeria: [],
   clientes: [],
+  // Punto de venta e inventario
+  caja: { ganancia: 100, clave: null, insumos: [], recetas: {}, movs: [], ventas: [], folioVenta: 0 },
   auth: null,
   secreto: '',
   vapid: null
@@ -102,6 +104,10 @@ function normalizar(d) {
     delete d.site.navidad;
   }
   if (!TEMPORADAS.includes(d.site.temporada)) d.site.temporada = 'ninguna';
+  d.caja = Object.assign({}, DEFAULT_DB.caja, d.caja);
+  for (const k of ['insumos', 'movs', 'ventas']) if (!Array.isArray(d.caja[k])) d.caja[k] = [];
+  if (!d.caja.recetas || typeof d.caja.recetas !== 'object') d.caja.recetas = {};
+  if (!Number.isFinite(d.caja.folioVenta)) d.caja.folioVenta = 0;
   if (!('auth' in d)) d.auth = null;
   return d;
 }
@@ -501,6 +507,355 @@ function origen(req) {
   return proto + '://' + req.headers.host;
 }
 
+// ================= Caja: punto de venta e inventario =================
+// La empleada entra con la clave de la caja; el dueño con la contraseña del administrador.
+// Solo el dueño agrega insumos y pone costos y precios.
+const TIPOS_INSUMO = ['Flor', 'Relleno y follaje', 'Papel y cintas', 'Bases'];
+const UNIDADES = ['tallo', 'vara', 'manojo', 'rama', 'pliego', 'metro', 'pieza', 'rollo'];
+const MOTIVOS_MERMA = ['Se marchitó', 'Se rompió o maltrató', 'Muestra o regalo', 'Otro'];
+const METODOS = ['efectivo', 'tarjeta', 'transferencia'];
+const diaMx = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+const esFlorInsumo = x => x.tipo === 'Flor' || x.tipo === 'Relleno y follaje';
+const precioInsumo = x => esFlorInsumo(x) ? Math.round(x.costo * (1 + db.caja.ganancia / 100)) : (x.precio || 0);
+const insumoConPrecio = x => esFlorInsumo(x) ? x.costo > 0 : x.precio > 0;
+const insumo = id => db.caja.insumos.find(x => x.id === id);
+const numero = (v, min, max) => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) && n >= min && n <= max ? n : null; };
+
+const tokenCaja = () => firmar({ r: 'caja', v: db.caja.clave.salt.slice(0, 10), exp: Date.now() + 30 * 24 * HORA });
+function rolCaja(req) {
+  if (isAuthed(req)) return 'dueno';
+  const d = leerToken(req);
+  if (d && d.r === 'caja' && db.caja.clave && d.v === db.caja.clave.salt.slice(0, 10)) return 'empleada';
+  return null;
+}
+function movCaja(rol, tipo, i, cant, nota, monto) {
+  db.caja.movs.unshift({ t: Date.now(), tipo, i: i || '', nombre: i && insumo(i) ? insumo(i).nombre : '', unidad: i && insumo(i) ? insumo(i).unidad : '',
+    cant: cant || 0, nota: nota || '', monto: redondear(monto || 0), quien: rol === 'dueno' ? 'Dueño' : 'Empleada' });
+  if (db.caja.movs.length > 3000) db.caja.movs.length = 3000;
+}
+// Precio y clave de receta de un producto del catálogo según su tamaño
+function precioProducto(p, op) {
+  if (p.opciones && p.opciones.length) {
+    const o = p.opciones.find(x => x.nombre === op) || (p.opciones.length === 1 ? p.opciones[0] : null);
+    return o ? { op: p.opciones.length > 1 ? o.nombre : '', precio: o.precio, k: p.id + '|' + o.nombre } : null;
+  }
+  return { op: '', precio: p.precio, k: p.id + '|' };
+}
+const clavesReceta = () => db.productos.flatMap(p => p.opciones && p.opciones.length ? p.opciones.map(o => p.id + '|' + o.nombre) : [p.id + '|']);
+
+// Pedidos de la página y fechas agendadas que faltan por cobrar
+function porCobrar() {
+  const l = [];
+  db.pedidos.forEach(x => {
+    if (x.pagado || ['entregado', 'cancelado'].includes(x.estado) || !(x.total > 0)) return;
+    l.push({ tipo: 'pedido', id: x.id, folio: x.folio, nombre: x.cliente.nombre, monto: x.total, accion: 'Cobrar pedido',
+      detalle: x.lineas.map(y => y.cant + ' ' + y.nombre + (y.op ? ' ' + y.op : '')).join(', ') + (x.fecha ? ' · para el ' + x.fecha : '') });
+  });
+  db.apartados.forEach(a => {
+    if (a.total == null || ['entregado', 'cancelado'].includes(a.estado)) return;
+    const recibido = a.anticipoRecibido || 0;
+    const detalle = `${a.producto.nombre}${a.producto.op ? ' ' + a.producto.op : ''} · para el ${a.fecha}`;
+    if (recibido < (a.anticipo || 0)) l.push({ tipo: 'anticipo', id: a.id, folio: a.folio, nombre: a.cliente.nombre, monto: redondear(a.anticipo - recibido), accion: 'Cobrar anticipo', detalle });
+    else if (recibido < a.total) l.push({ tipo: 'saldo', id: a.id, folio: a.folio, nombre: a.cliente.nombre, monto: redondear(a.total - recibido), accion: 'Cobrar resto', detalle });
+  });
+  return l;
+}
+
+function datosCaja(rol) {
+  const dueno = rol === 'dueno', hoy = diaMx(), mes = hoy.slice(0, 7);
+  const mermas = db.caja.movs.filter(x => x.tipo === 'Merma' && diaMx(x.t).slice(0, 7) === mes);
+  return {
+    dueno, claveCreada: !!db.caja.clave,
+    ganancia: dueno ? db.caja.ganancia : null,
+    productos: db.productos.filter(p => p.visible !== false).map(p => ({
+      id: p.id, nombre: p.nombre, precio: p.precio, opciones: (p.opciones || []).map(o => ({ nombre: o.nombre, precio: o.precio })), foto: (p.fotos || [])[0] || ''
+    })),
+    lealtad: { activo: db.lealtad.activo, meta: db.lealtad.meta },
+    insumos: db.caja.insumos.map(x => Object.assign({ id: x.id, nombre: x.nombre, tipo: x.tipo, unidad: x.unidad, stock: x.stock, minimo: x.minimo,
+      venta: insumoConPrecio(x) ? precioInsumo(x) : 0, base: x.base || 0 }, dueno ? { costo: x.costo, precio: x.precio || 0 } : {})),
+    recetas: db.caja.recetas,
+    porCobrar: porCobrar(),
+    ventas: db.caja.ventas.filter(v => v.dia === hoy),
+    mermasMes: { n: mermas.length, monto: dueno ? redondear(mermas.reduce((a, x) => a + x.monto, 0)) : null }
+  };
+}
+
+async function apiCaja(req, res, route, m) {
+  let mm;
+  if (m === 'POST' && route === '/caja/entrar') {
+    if (excedido(req, 'caja', 10, 15 * 60 * 1000)) return send(res, 429, { error: MUCHOS });
+    const { clave } = await readBody(req);
+    if (!db.caja.clave) return send(res, 400, { error: 'El dueño todavía no crea la clave de la caja.' });
+    if (!coincide(clave, db.caja.clave)) return send(res, 401, { error: 'Clave incorrecta.' });
+    return send(res, 200, { token: tokenCaja() });
+  }
+  if (m === 'GET' && route === '/caja/estado') return send(res, 200, { claveCreada: !!db.caja.clave, rol: rolCaja(req) });
+
+  const rol = rolCaja(req);
+  if (!rol) return send(res, 401, { error: 'Sesión expirada. Vuelve a entrar.' });
+  const dueno = rol === 'dueno';
+  const listo = async () => { await saveDb(); return send(res, 200, datosCaja(rol)); };
+
+  if (m === 'GET' && route === '/caja/datos') return send(res, 200, datosCaja(rol));
+
+  // ---- Tarjeta de lealtad ----
+  if (m === 'GET' && route === '/caja/cliente') {
+    if (excedido(req, 'caja-cliente', 60, 15 * 60 * 1000)) return send(res, 429, { error: MUCHOS });
+    const q = String(new URL(req.url, 'http://x').searchParams.get('q') || '').trim();
+    const tel = telefono10(q);
+    const c = db.clientes.find(x => x.codigo === q.toUpperCase() || (tel.length === 10 && x.telefono === tel));
+    if (!c) return send(res, 404, { error: 'No encontramos esa tarjeta.' });
+    return send(res, 200, { codigo: c.codigo, nombre: c.nombre, sellos: c.sellos, meta: db.lealtad.meta });
+  }
+
+  // ---- Cobrar ----
+  if (m === 'POST' && route === '/caja/venta') {
+    const b = await readBody(req);
+    const lineas = [], consumo = {}, cobros = [];
+    const error = t => send(res, 400, { error: t });
+    for (const l of (Array.isArray(b.lineas) ? b.lineas : []).slice(0, 40)) {
+      if (!l || typeof l !== 'object') continue;
+      const cant = Math.max(1, Math.min(99, Math.round(Number(l.cant) || 1)));
+      if (l.tipo === 'producto') {
+        const p = db.productos.find(x => x.id === l.id);
+        const pp = p && precioProducto(p, l.op);
+        if (!pp) return error('Uno de los productos ya no existe. Vuelve a agregarlo.');
+        if (pp.precio == null) return error(`${p.nombre} no tiene precio. Cóbralo como venta libre.`);
+        lineas.push({ nombre: p.nombre, detalle: pp.op, precio: pp.precio, cant });
+        (db.caja.recetas[pp.k] || []).forEach(r => { consumo[r.i] = (consumo[r.i] || 0) + r.c * cant; });
+      } else if (l.tipo === 'libre') {
+        const precio = numero(l.precio, 1, 100000);
+        if (precio == null) return error('Escribe el precio de la venta libre.');
+        lineas.push({ nombre: str(l.nombre, 80) || 'Venta libre', detalle: '', precio, cant });
+      } else if (l.tipo === 'ramo') {
+        let precio = 0; const items = [];
+        for (const r of (Array.isArray(l.insumos) ? l.insumos : []).slice(0, 20)) {
+          const x = r && insumo(r.i), c = r && numero(r.c, 0.5, 1000);
+          if (!x || !c) continue;
+          if (!insumoConPrecio(x)) return error(`${x.nombre} no tiene precio todavía.`);
+          precio += precioInsumo(x) * c; items.push({ i: x.id, c });
+          consumo[x.id] = (consumo[x.id] || 0) + c * cant;
+        }
+        const flores = items.filter(r => esFlorInsumo(insumo(r.i)));
+        if (!flores.length) return error('El ramo no lleva flores.');
+        lineas.push({ nombre: 'Ramo armado', detalle: flores.map(r => `${r.c} ${insumo(r.i).nombre.toLowerCase()}`).join(', '), precio: redondear(precio), cant, receta: items });
+      } else if (['pedido', 'anticipo', 'saldo'].includes(l.tipo)) {
+        if (cobros.some(x => x.id === l.id)) continue;
+        const pc = porCobrar().find(x => x.tipo === l.tipo && x.id === l.id);
+        if (!pc) return error('Ese cobro ya no está pendiente. Revisa «Por cobrar».');
+        lineas.push({ nombre: `${pc.folio} · ${pc.accion.replace('Cobrar ', '')}`, detalle: pc.nombre, precio: pc.monto, cant: 1 });
+        cobros.push(pc);
+      }
+    }
+    if (!lineas.length) return error('La venta está vacía.');
+    // Si el inventario dice que no alcanza, se avisa antes de cobrar
+    const faltan = Object.entries(consumo).map(([i, c]) => insumo(i) && insumo(i).stock < c ? `${insumo(i).nombre} (hay ${insumo(i).stock}, lleva ${c})` : '').filter(Boolean);
+    if (faltan.length && b.forzar !== true) return send(res, 409, { error: 'Según el inventario no alcanza: ' + faltan.join(', ') + '.', faltan: true });
+
+    const subtotal = redondear(lineas.reduce((a, l) => a + l.precio * l.cant, 0));
+    let descuento = 0;
+    const d = b.descuento || {};
+    if (d.tipo === '%') { const v = numero(d.v, 1, 100); if (v) descuento = redondear(subtotal * v / 100); }
+    if (d.tipo === '$') { const v = numero(d.v, 1, 100000); if (v) descuento = Math.min(subtotal, v); }
+    const total = redondear(subtotal - descuento);
+    if (!METODOS.includes(b.metodo)) return error('Elige cómo te pagaron.');
+    let recibido = total, cambio = 0;
+    if (b.metodo === 'efectivo') {
+      recibido = numero(b.recibido, 0, 1000000);
+      if (recibido == null || recibido < total) return error('Lo que te entregaron no alcanza para el total.');
+      cambio = redondear(recibido - total);
+    }
+    let cliente = null, sello = null;
+    if (b.cliente && db.lealtad.activo) {
+      cliente = db.clientes.find(x => x.codigo === String(b.cliente));
+      if (cliente && b.sello === true) {
+        const ultimo = (cliente.historial || []).filter(h => h.tipo === 'sello').pop();
+        if (!(ultimo && Date.now() - ultimo.t < 2 * 60 * 1000)) {
+          cliente.sellos += 1; registrar(cliente, 'sello');
+          const meta = db.lealtad.meta;
+          sello = { sellos: cliente.sellos, meta };
+          avisar(cliente, cliente.sellos >= meta ? 'Completaste tu tarjeta' : 'Recibiste un sello',
+            cliente.sellos >= meta ? `Ya tienes ${cliente.sellos} sellos. Pasa por tu premio: ${db.lealtad.premio}.` : `Llevas ${cliente.sellos} de ${meta} sellos. Gracias por tu compra.`).catch(() => {});
+        }
+      }
+    }
+    db.caja.folioVenta += 1;
+    const folio = 'V-' + String(db.caja.folioVenta).padStart(4, '0');
+    for (const [i, c] of Object.entries(consumo)) {
+      const x = insumo(i); if (!x) continue;
+      x.stock = Math.max(0, redondear(x.stock - c));
+      movCaja(rol, 'Venta', i, -c, folio);
+    }
+    for (const pc of cobros) {
+      if (pc.tipo === 'pedido') { const x = db.pedidos.find(y => y.id === pc.id); if (x) x.pagado = folio; }
+      else {
+        const a = db.apartados.find(y => y.id === pc.id);
+        if (!a) continue;
+        a.anticipoRecibido = redondear((a.anticipoRecibido || 0) + pc.monto);
+        if (a.estado === 'pendiente') { a.estado = 'apartado'; a.historial = (a.historial || []).concat({ estado: 'apartado', t: Date.now() }).slice(-20); }
+      }
+    }
+    const venta = {
+      folio, t: Date.now(), dia: diaMx(), lineas, subtotal, descuento, total, metodo: b.metodo, recibido, cambio,
+      nota: str(b.nota, 200), cliente: cliente ? cliente.nombre : '', sello: !!sello, quien: dueno ? 'Dueño' : 'Empleada',
+      consumo, cobros: cobros.map(x => ({ tipo: x.tipo, id: x.id, monto: x.monto }))
+    };
+    db.caja.ventas.unshift(venta);
+    const limite = diaMx(Date.now() - 400 * 24 * HORA);
+    db.caja.ventas = db.caja.ventas.filter(v => v.dia >= limite);
+    await saveDb();
+    return send(res, 200, { venta, sello, datos: datosCaja(rol) });
+  }
+
+  // Pedido o anticipo que ya se pagó por fuera de la caja (transferencia previa, etc.)
+  if (m === 'POST' && route === '/caja/porcobrar/pagado') {
+    const b = await readBody(req);
+    const pc = porCobrar().find(x => x.tipo === b.tipo && x.id === b.id);
+    if (!pc) return send(res, 404, { error: 'Ese cobro ya no está pendiente.' });
+    if (pc.tipo === 'pedido') db.pedidos.find(y => y.id === pc.id).pagado = 'fuera de caja';
+    else {
+      const a = db.apartados.find(y => y.id === pc.id);
+      a.anticipoRecibido = redondear((a.anticipoRecibido || 0) + pc.monto);
+      if (a.estado === 'pendiente') { a.estado = 'apartado'; a.historial = (a.historial || []).concat({ estado: 'apartado', t: Date.now() }).slice(-20); }
+    }
+    movCaja(rol, 'Pagado fuera de caja', '', 0, `${pc.folio} · ${pc.nombre}`, pc.monto);
+    return listo();
+  }
+
+  // ---- Inventario: lo hacen la empleada y el dueño ----
+  if (m === 'POST' && route === '/caja/entrada') {
+    const b = await readBody(req);
+    const x = insumo(b.i), c = numero(b.cant, 0.5, 100000);
+    if (!x) return send(res, 404, { error: 'Ese insumo ya no existe.' });
+    if (!c) return send(res, 400, { error: 'Escribe cuántos llegaron.' });
+    const total = dueno ? numero(b.total, 0, 1000000) : null;
+    if (total) x.costo = redondear((x.stock * x.costo + total) / (x.stock + c)); // costo promedio
+    x.stock = redondear(x.stock + c);
+    movCaja(rol, 'Entrada', x.id, c, str(b.proveedor, 80), total || 0);
+    return listo();
+  }
+  if (m === 'POST' && route === '/caja/merma') {
+    const b = await readBody(req);
+    const x = insumo(b.i), c = numero(b.cant, 0.5, 100000);
+    if (!x) return send(res, 404, { error: 'Ese insumo ya no existe.' });
+    if (!c || c > x.stock) return send(res, 400, { error: `Escribe una cantidad entre 1 y ${x.stock}.` });
+    x.stock = redondear(x.stock - c);
+    movCaja(rol, 'Merma', x.id, -c, MOTIVOS_MERMA.includes(b.motivo) ? b.motivo : 'Otro', c * x.costo);
+    return listo();
+  }
+  if (m === 'POST' && route === '/caja/conteo') {
+    const b = await readBody(req);
+    for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, 500)) {
+      const x = it && insumo(it.i), v = it && numero(it.stock, 0, 100000);
+      if (!x || v == null || v === x.stock) continue;
+      movCaja(rol, 'Ajuste por conteo', x.id, redondear(v - x.stock), 'Conteo físico');
+      x.stock = v;
+    }
+    return listo();
+  }
+
+  // ================= Solo el dueño =================
+  if (!dueno) return send(res, 403, { error: 'Esto solo lo puede hacer el dueño.' });
+
+  if (m === 'GET' && route === '/caja/movimientos') return send(res, 200, db.caja.movs.slice(0, 500));
+  if (m === 'GET' && (mm = /^\/caja\/ventas\/(\d{4}-\d{2}-\d{2})$/.exec(route))) return send(res, 200, db.caja.ventas.filter(v => v.dia === mm[1]));
+
+  if (m === 'POST' && (mm = /^\/caja\/ventas\/(V-\d+)\/cancelar$/.exec(route))) {
+    const v = db.caja.ventas.find(x => x.folio === mm[1]);
+    if (!v || v.cancelada) return send(res, 404, { error: 'Esa venta no existe o ya está cancelada.' });
+    v.cancelada = true;
+    for (const [i, c] of Object.entries(v.consumo || {})) { const x = insumo(i); if (x) { x.stock = redondear(x.stock + c); movCaja(rol, 'Cancelación', i, c, v.folio); } }
+    for (const pc of v.cobros || []) {
+      if (pc.tipo === 'pedido') { const x = db.pedidos.find(y => y.id === pc.id); if (x) delete x.pagado; }
+      else { const a = db.apartados.find(y => y.id === pc.id); if (a) a.anticipoRecibido = Math.max(0, redondear((a.anticipoRecibido || 0) - pc.monto)); }
+    }
+    if (!Object.keys(v.consumo || {}).length) movCaja(rol, 'Cancelación', '', 0, v.folio, v.total);
+    return listo();
+  }
+
+  if (m === 'PUT' && route === '/caja/clave') {
+    const { clave } = await readBody(req);
+    if (typeof clave !== 'string' || clave.length < 4 || clave.length > 40) return send(res, 400, { error: 'La clave debe tener al menos 4 caracteres.' });
+    db.caja.clave = hashPassword(clave); // cierra la sesión de la caja en los demás aparatos
+    movCaja(rol, 'Clave de la caja', '', 0, db.caja.clave ? 'Se cambió la clave' : '');
+    return listo();
+  }
+
+  if (m === 'POST' && route === '/caja/insumo') {
+    const b = await readBody(req);
+    const nombre = str(b.nombre, 60);
+    if (nombre.length < 2) return send(res, 400, { error: 'Escribe el nombre.' });
+    if (!TIPOS_INSUMO.includes(b.tipo)) return send(res, 400, { error: 'Elige el tipo.' });
+    if (!UNIDADES.includes(b.unidad)) return send(res, 400, { error: 'Elige cómo se cuenta.' });
+    const cero = v => v === undefined || v === null || v === '' ? 0 : v;
+    const stock = numero(cero(b.stock), 0, 100000), minimo = numero(cero(b.minimo), 0, 100000), costo = numero(cero(b.costo), 0, 100000), precio = numero(cero(b.precio), 0, 100000), base = numero(cero(b.base), 0, 100);
+    if ([stock, minimo, costo, precio].some(v => v == null)) return send(res, 400, { error: 'Revisa las cantidades: deben ser números.' });
+    let x = b.id ? insumo(b.id) : null;
+    if (b.id && !x) return send(res, 404, { error: 'Ese insumo ya no existe.' });
+    if (db.caja.insumos.some(y => y !== x && y.nombre.toLowerCase() === nombre.toLowerCase())) return send(res, 400, { error: 'Ya hay un insumo con ese nombre.' });
+    if (!x) {
+      x = { id: newId(4) }; db.caja.insumos.push(x);
+      movCaja(rol, 'Insumo nuevo', x.id, stock, nombre);
+    } else if (stock !== x.stock) movCaja(rol, 'Ajuste por conteo', x.id, redondear(stock - x.stock), 'Corrección del dueño');
+    Object.assign(x, { nombre, tipo: b.tipo, unidad: b.unidad, stock, minimo, costo, precio: esFlorInsumo({ tipo: b.tipo }) ? 0 : precio, base: esFlorInsumo({ tipo: b.tipo }) ? 0 : (base || 0) });
+    return listo();
+  }
+  if (m === 'DELETE' && (mm = /^\/caja\/insumo\/(\w+)$/.exec(route))) {
+    const x = insumo(mm[1]);
+    if (!x) return send(res, 404, { error: 'Ese insumo ya no existe.' });
+    db.caja.insumos = db.caja.insumos.filter(y => y !== x);
+    for (const k of Object.keys(db.caja.recetas)) db.caja.recetas[k] = db.caja.recetas[k].filter(r => r.i !== x.id);
+    movCaja(rol, 'Insumo eliminado', '', 0, x.nombre);
+    return listo();
+  }
+
+  if (m === 'PUT' && route === '/caja/precios') {
+    const b = await readBody(req);
+    if ('ganancia' in b) {
+      const g = numero(b.ganancia, 0, 1000);
+      if (g == null) return send(res, 400, { error: 'La ganancia debe ser un porcentaje entre 0 y 1000.' });
+      if (g !== db.caja.ganancia) { movCaja(rol, 'Cambio de precio', '', 0, `Ganancia en flores: ${db.caja.ganancia}% → ${g}%`); db.caja.ganancia = g; }
+    }
+    for (const it of (Array.isArray(b.insumos) ? b.insumos : []).slice(0, 500)) {
+      const x = it && insumo(it.id); if (!x) continue;
+      for (const campo of ['costo', 'precio']) {
+        if (!(campo in it)) continue;
+        const v = numero(it[campo], 0, 100000);
+        if (v == null || v === (x[campo] || 0)) continue;
+        movCaja(rol, 'Cambio de precio', x.id, 0, `${campo === 'costo' ? 'Costo' : 'Precio fijo'}: $${x[campo] || 0} → $${v}`);
+        x[campo] = v;
+      }
+    }
+    for (const it of (Array.isArray(b.productos) ? b.productos : []).slice(0, 500)) {
+      const p = it && db.productos.find(y => y.id === it.id); if (!p) continue;
+      const v = numero(it.precio, 0, 1000000); if (v == null) continue;
+      if (p.opciones && p.opciones.length) {
+        const o = p.opciones.find(y => y.nombre === it.op); if (!o || o.precio === v) continue;
+        movCaja(rol, 'Cambio de precio', '', 0, `${p.nombre} ${o.nombre}: $${o.precio} → $${v}`);
+        o.precio = v;
+      } else if (p.precio !== v) {
+        movCaja(rol, 'Cambio de precio', '', 0, `${p.nombre}: $${p.precio == null ? 'a consultar' : p.precio} → $${v}`);
+        p.precio = v;
+      }
+    }
+    return listo();
+  }
+
+  if (m === 'PUT' && route === '/caja/receta') {
+    const b = await readBody(req);
+    if (!clavesReceta().includes(b.k)) return send(res, 404, { error: 'Ese producto ya no existe.' });
+    const items = [];
+    for (const r of (Array.isArray(b.items) ? b.items : []).slice(0, 30)) {
+      const c = r && numero(r.c, 0.5, 1000);
+      if (r && insumo(r.i) && c && !items.some(y => y.i === r.i)) items.push({ i: r.i, c });
+    }
+    if (items.length) db.caja.recetas[b.k] = items; else delete db.caja.recetas[b.k];
+    return listo();
+  }
+
+  return send(res, 404, { error: 'No encontrado.' });
+}
+
 async function api(req, res, url) {
   const route = url.pathname.replace(/^\/api/, '');
   const m = req.method;
@@ -683,6 +1038,8 @@ async function api(req, res, url) {
     if (a) return send(res, 200, seguimientoPublico(a, 'apartado'));
     return send(res, 404, { error: 'No encontramos ese pedido. Revisa el enlace.' });
   }
+
+  if (route.startsWith('/caja/')) return await apiCaja(req, res, route, m);
 
   // ================= Solo administrador =================
   if (!isAuthed(req)) return send(res, 401, { error: 'Sesión expirada. Vuelve a entrar.' });
@@ -1084,14 +1441,14 @@ async function serveFoto(res, url) {
 // Direcciones amigables de las páginas
 const PAGINAS = {
   '/': '/index.html', '/admin': '/admin.html', '/tarjeta': '/tarjeta.html',
-  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html', '/seguimiento': '/seguimiento.html', '/personalizado': '/personalizado.html'
+  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html', '/seguimiento': '/seguimiento.html', '/personalizado': '/personalizado.html', '/caja': '/caja.html'
 };
 
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname).replace(/\/+$/, '') || '/';
   if (p === '/robots.txt') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${origen(req)}/sitemap.xml\n`);
+    return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /caja\nDisallow: /api/\nSitemap: ${origen(req)}/sitemap.xml\n`);
   }
   if (p === '/sitemap.xml') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
@@ -1105,7 +1462,7 @@ function serveStatic(req, res, url) {
       res.end(html.replace(/<!--META-->[\s\S]*?<!--\/META-->/, metaInicio(req)));
     });
   }
-  if (p === '/admin.html' || p === '/admin') res.setHeader('X-Robots-Tag', 'noindex');
+  if (['/admin.html', '/admin', '/caja', '/caja.html'].includes(p)) res.setHeader('X-Robots-Tag', 'noindex');
   if (/^\/seguimiento\/[\w-]+$/.test(p)) p = '/seguimiento';
   p = PAGINAS[p] || p;
   const file = path.normalize(path.join(PUBLIC, p));

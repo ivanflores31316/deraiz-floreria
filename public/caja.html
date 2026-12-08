@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Caja · De Raíz Florería</title>
+<link rel="icon" type="image/png" href="/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/caja.css">
+</head>
+<body>
+<header class="barra">
+  <button id="logo" class="logo-btn" aria-label="De Raíz"><img src="/img/logo-claro.png" alt="De Raíz"></button>
+  <nav class="pestanas" id="pestanas" hidden>
+    <button data-v="vender" aria-current="true">Vender</button>
+    <button data-v="armar">Armar ramo</button>
+    <button data-v="inventario">Inventario</button>
+    <button data-v="porcobrar">Por cobrar <span class="num" hidden></span></button>
+    <button data-v="ventas">Ventas de hoy</button>
+    <button data-v="control" class="pest-dueno" hidden>Precios y costos</button>
+  </nav>
+  <span class="modo" id="modo" hidden>Modo dueño <button id="salirDueno">Salir</button></span>
+  <button class="cerrar-caja" id="cerrarCaja" hidden>Cerrar caja</button>
+</header>
+
+<!-- ENTRAR -->
+<section class="entrar" id="v-entrar" hidden>
+  <div class="entrar-caja">
+    <h1>Caja</h1>
+    <p id="entrarTexto">Escribe la clave de la caja.</p>
+    <form id="formEntrar">
+      <input class="campo" id="claveCaja" type="password" autocomplete="current-password" placeholder="Clave de la caja" required>
+      <button class="confirmar" type="submit">Entrar</button>
+    </form>
+    <p class="error" id="errorEntrar" role="alert"></p>
+    <button class="acc" id="soyDueno" hidden>Soy el dueño</button>
+  </div>
+</section>
+
+<!-- VENDER -->
+<section class="vender" id="v-vender" hidden>
+  <div class="catalogo">
+    <input class="buscar" id="buscar" placeholder="Buscar producto..." type="search">
+    <div class="rejilla" id="rejilla"></div>
+  </div>
+  <aside class="ticket" id="ticket">
+    <h2>Venta actual <button type="button" id="cerrarTicket" hidden>Cerrar</button><button type="button" id="vaciar">Vaciar</button></h2>
+    <div class="lineas" id="lineas"></div>
+    <div class="extras-tk">
+      <button class="chip-btn" id="btnDescuento">Descuento</button>
+      <button class="chip-btn" id="btnNota">Nota</button>
+    </div>
+    <div class="totales">
+      <div class="fila"><span>Subtotal</span><span id="subtotal"></span></div>
+      <div class="fila" id="filaDesc" hidden><span id="descTxt"></span><span id="descMonto"></span></div>
+      <div class="fila total"><span>Total</span><b id="total"></b></div>
+      <button class="cobrar" id="cobrar">Cobrar</button>
+    </div>
+  </aside>
+  <button class="barra-ticket" id="barraTicket"><span id="barraCant">Ver venta</span><span id="barraTotal"></span></button>
+</section>
+
+<!-- ARMAR RAMO -->
+<section class="panel ancho" id="v-armar" hidden>
+  <h2>Armar ramo</h2>
+  <p class="sub">Elige el presupuesto y las flores: te dice cuántos tallos de cada una poner.</p>
+  <div id="armarCuerpo"></div>
+</section>
+
+<!-- INVENTARIO -->
+<section class="panel" id="v-inventario" hidden>
+  <h2>Inventario</h2>
+  <div id="invCuerpo"></div>
+</section>
+
+<!-- POR COBRAR -->
+<section class="panel" id="v-porcobrar" hidden>
+  <h2>Por cobrar</h2>
+  <p class="sub">Pedidos de la página y fechas agendadas con saldo pendiente. Toca «Cobrar» y se agregan a la venta.</p>
+  <div id="listaPorCobrar"></div>
+</section>
+
+<!-- VENTAS -->
+<section class="panel" id="v-ventas" hidden>
+  <div class="control-cab"><h2>Ventas</h2><input type="date" class="campo-fecha" id="diaVentas" hidden></div>
+  <p class="sub" id="fechaVentas"></p>
+  <div class="cajas" id="cajas"></div>
+  <div class="tabla-ventas" id="tablaVentas"></div>
+</section>
+
+<!-- PRECIOS Y COSTOS (solo dueño) -->
+<section class="panel" id="v-control" hidden>
+  <h2>Precios y costos</h2>
+  <nav class="subpestanas" id="subpestanas">
+    <button data-s="precios" aria-current="true">Precios</button>
+    <button data-s="recetas">Recetas del catálogo</button>
+    <button data-s="movimientos">Movimientos</button>
+    <button data-s="ajustes">Clave de la caja</button>
+  </nav>
+  <div id="controlCuerpo"></div>
+</section>
+
+<div class="velo" id="velo" hidden><div class="hoja" id="hoja"></div></div>
+<div id="impresion" hidden></div>
+<script src="/js/caja.js"></script>
+</body>
+</html>
