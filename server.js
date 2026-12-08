@@ -64,6 +64,10 @@ const DEFAULT_DB = {
   ocasiones: [],
   extras: [],
   testimonios: [],
+  // Fechas especiales apartadas por los clientes (con anticipo)
+  agenda: { activo: false, anticipo: 50, politica: '' },
+  apartados: [],
+  folio: 0,
   productos: [],
   galeria: [],
   clientes: [],
@@ -80,7 +84,9 @@ function normalizar(d) {
   d.lealtad = Object.assign({}, DEFAULT_DB.lealtad, d.lealtad);
   d.envios = Object.assign({}, DEFAULT_DB.envios, d.envios);
   if (!Array.isArray(d.envios.zonas)) d.envios.zonas = [];
-  for (const k of ['categorias', 'productos', 'galeria', 'clientes', 'ocasiones', 'extras', 'testimonios']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['categorias', 'productos', 'galeria', 'clientes', 'ocasiones', 'extras', 'testimonios', 'apartados']) if (!Array.isArray(d[k])) d[k] = [];
+  d.agenda = Object.assign({}, DEFAULT_DB.agenda, d.agenda);
+  if (!Number.isFinite(d.folio)) d.folio = 0;
   // Antes solo existía el interruptor navideño
   if ('navidad' in d.site) {
     if (!TEMPORADAS.includes(d.site.temporada) || d.site.temporada === DEFAULT_DB.site.temporada) d.site.temporada = d.site.navidad === false ? 'ninguna' : 'navidad';
@@ -210,14 +216,15 @@ function publicData() {
     productos: db.productos.filter(p => p.visible !== false),
     galeria: db.galeria,
     testimonios: db.testimonios.filter(t => t.visible !== false).map(({ id, nombre, texto, foto }) => ({ id, nombre, texto, foto })),
-    pushClave: db.vapid ? db.vapid.publicKey : ''
+    pushClave: db.vapid ? db.vapid.publicKey : '',
+    agenda: db.agenda
   };
 }
 function legalData() {
   const s = db.site;
   return {
     nombre: s.nombre, responsable: s.responsable, correoLegal: s.correoLegal, domicilioLegal: s.domicilioLegal || s.direccion,
-    whatsapp: s.whatsapp, legalActualizado: s.legalActualizado, lealtad: db.lealtad
+    whatsapp: s.whatsapp, legalActualizado: s.legalActualizado, lealtad: db.lealtad, agenda: db.agenda
   };
 }
 // Lo que ve el propio cliente de su tarjeta
@@ -257,6 +264,72 @@ async function avisar(c, titulo, texto, url = '/tarjeta') {
   if (cambios) await saveDb();
   return enviados;
 }
+// ---- Fechas especiales (apartados) ----
+const ESTADOS = ['pendiente', 'apartado', 'preparado', 'entregado', 'cancelado'];
+const redondear = v => Math.round(v * 100) / 100;
+// Arma el apartado con precios tomados del catálogo (nunca de lo que mande el navegador)
+function armarApartado(b) {
+  const errores = [];
+  const nombre = str(b.nombre, 80), tel = telefono10(b.telefono), para = str(b.para, 80);
+  if (nombre.length < 2) errores.push('Escribe tu nombre.');
+  if (tel.length !== 10) errores.push('Escribe tu teléfono a 10 dígitos.');
+  if (para.length < 2) errores.push('Escribe el nombre de quien recibe.');
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.fecha) ? b.fecha : '';
+  const minimo = new Date(Date.now() + (db.envios.anticipacion || 0) * HORA).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const maximo = new Date(Date.now() + 366 * 24 * HORA).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  if (!fecha) errores.push('Elige la fecha.');
+  else if (fecha < minimo) errores.push('Esa fecha ya no alcanza con la anticipación que necesitamos. Elige una fecha posterior.');
+  else if (fecha > maximo) errores.push('Solo se puede apartar hasta con un año de anticipación.');
+  if (b.acepto !== true) errores.push('Para apartar necesitas aceptar el Aviso de privacidad y los Términos.');
+
+  // Ramo: uno del catálogo (con su tamaño) o un diseño especial a cotizar
+  let producto = { id: '', nombre: 'Diseño especial (a cotizar)', op: '', precio: null };
+  if (b.producto) {
+    const p = db.productos.find(x => x.id === b.producto && x.visible !== false && x.disponible !== false);
+    if (!p) errores.push('El ramo que elegiste ya no está disponible.');
+    else {
+      let precio = p.precio, op = '';
+      if (p.opciones && p.opciones.length) {
+        const o = p.opciones.find(x => x.nombre === b.op) || p.opciones[0];
+        precio = o.precio; op = p.opciones.length > 1 ? o.nombre : '';
+      }
+      producto = { id: p.id, nombre: p.nombre, op, precio };
+    }
+  }
+  const extras = (Array.isArray(b.extras) ? b.extras : []).map(id => db.extras.find(x => x.id === id && x.activo !== false))
+    .filter(Boolean).slice(0, 12).map(x => ({ id: x.id, nombre: x.nombre, precio: x.precio }));
+
+  // Entrega
+  let entrega = { tipo: 'recoger', zona: '', costo: 0, direccion: '' };
+  if (b.entrega && b.entrega !== 'recoger') {
+    const z = db.envios.zonas.find(x => x.id === b.entrega);
+    if (!z) errores.push('Elige una zona de entrega válida.');
+    else {
+      const dir = str(b.direccion, 300);
+      if (dir.length < 5) errores.push('Escribe la dirección de entrega.');
+      entrega = { tipo: 'zona', zona: z.nombre, costo: z.costo, direccion: dir };
+    }
+  } else if (db.envios.recoger === false && db.envios.zonas.length) errores.push('Elige una zona de entrega.');
+
+  const precios = [producto.precio, ...extras.map(x => x.precio)];
+  const total = precios.some(v => v == null) ? null : redondear(precios.reduce((a, v) => a + v, 0) + entrega.costo);
+  const anticipo = total == null ? null : redondear(total * db.agenda.anticipo / 100);
+  return {
+    errores,
+    apartado: {
+      cliente: { nombre, telefono: tel }, para, ocasion: str(b.ocasion, 60), fecha, horario: str(b.horario, 40),
+      producto, extras, entrega, tarjeta: str(b.tarjeta, 300), notas: str(b.notas, 500), total, anticipo
+    }
+  };
+}
+// Datos personales de apartados viejos: se borran 6 meses después de la fecha
+function limpiarApartados() {
+  const limite = new Date(Date.now() - 183 * 24 * HORA).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const antes = db.apartados.length;
+  db.apartados = db.apartados.filter(a => a.fecha >= limite);
+  return antes !== db.apartados.length;
+}
+
 function suscripcionValida(sub) {
   return sub && typeof sub.endpoint === 'string' && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000 &&
     sub.keys && typeof sub.keys.p256dh === 'string' && typeof sub.keys.auth === 'string';
@@ -424,6 +497,23 @@ async function api(req, res, url) {
     return send(res, 404, { error: 'Ruta no encontrada.' });
   }
 
+  // ---- Apartar una fecha especial ----
+  if (m === 'POST' && route === '/apartados') {
+    if (!db.agenda.activo) return send(res, 403, { error: 'Por el momento no estamos apartando fechas en línea.' });
+    if (excedido(req, 'apartar', 6, HORA)) return send(res, 429, { error: MUCHOS });
+    const b = await readBody(req);
+    if (b.sitio) return send(res, 200, { ok: true }); // campo trampa: lo llenan solo los robots
+    const { errores, apartado } = armarApartado(b);
+    if (errores.length) return send(res, 400, { error: errores[0] });
+    db.folio += 1;
+    const a = Object.assign({
+      id: newId(), folio: 'F-' + String(db.folio).padStart(4, '0'), creado: Date.now(), estado: 'pendiente', anticipoRecibido: 0,
+      notasInternas: '', acepto: { fecha: Date.now(), version: db.site.legalActualizado || 'inicial' }
+    }, apartado);
+    db.apartados.push(a); await saveDb();
+    return send(res, 200, { folio: a.folio, total: a.total, anticipo: a.anticipo, porcentaje: db.agenda.anticipo });
+  }
+
   // ================= Solo administrador =================
   if (!isAuthed(req)) return send(res, 401, { error: 'Sesión expirada. Vuelve a entrar.' });
 
@@ -432,7 +522,8 @@ async function api(req, res, url) {
   if (m === 'GET' && route === '/admin') {
     return send(res, 200, {
       site: db.site, lealtad: db.lealtad, envios: db.envios, categorias: db.categorias, ocasiones: db.ocasiones, extras: db.extras,
-      testimonios: db.testimonios, productos: db.productos, galeria: db.galeria, clientes: db.clientes.map(clienteAdmin)
+      testimonios: db.testimonios, productos: db.productos, galeria: db.galeria, clientes: db.clientes.map(clienteAdmin),
+      agenda: db.agenda, apartados: db.apartados
     });
   }
 
@@ -523,6 +614,46 @@ async function api(req, res, url) {
       const { nueva } = await readBody(req);
       if (typeof nueva !== 'string' || nueva.length < 6) return send(res, 400, { error: 'La contraseña debe tener al menos 6 caracteres.' });
       Object.assign(c, hashPassword(nueva)); await saveDb();
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  // ---- Fechas especiales ----
+  if (m === 'PUT' && route === '/agenda') {
+    const b = await readBody(req);
+    const anticipo = Math.round(Number(b.anticipo));
+    if (!Number.isFinite(anticipo) || anticipo < 0 || anticipo > 100) return send(res, 400, { error: 'El anticipo debe ser entre 0 y 100 %.' });
+    db.agenda = { activo: !!b.activo, anticipo, politica: str(b.politica, 1200) };
+    await saveDb();
+    return send(res, 200, db.agenda);
+  }
+  if ((mm = /^\/apartados\/(\w+)$/.exec(route))) {
+    const a = db.apartados.find(x => x.id === mm[1]);
+    if (!a) return send(res, 404, { error: 'No encontrado.' });
+    if (m === 'PUT') {
+      const b = await readBody(req);
+      if ('estado' in b) {
+        if (!ESTADOS.includes(b.estado)) return send(res, 400, { error: 'Estado no válido.' });
+        a.estado = b.estado;
+      }
+      if ('anticipoRecibido' in b) {
+        const v = Number(b.anticipoRecibido);
+        if (!Number.isFinite(v) || v < 0) return send(res, 400, { error: 'Escribe una cantidad válida.' });
+        a.anticipoRecibido = redondear(v);
+        if (a.anticipoRecibido > 0 && a.estado === 'pendiente') a.estado = 'apartado';
+      }
+      if ('total' in b) {
+        const v = b.total === '' || b.total === null ? null : Number(b.total);
+        if (v !== null && (!Number.isFinite(v) || v < 0)) return send(res, 400, { error: 'Escribe un total válido.' });
+        a.total = v === null ? null : redondear(v);
+        a.anticipo = a.total == null ? null : redondear(a.total * db.agenda.anticipo / 100);
+      }
+      if ('notasInternas' in b) a.notasInternas = str(b.notasInternas, 500);
+      await saveDb();
+      return send(res, 200, a);
+    }
+    if (m === 'DELETE') {
+      db.apartados = db.apartados.filter(x => x !== a); await saveDb();
       return send(res, 200, { ok: true });
     }
   }
@@ -750,7 +881,7 @@ async function serveFoto(res, url) {
 // Direcciones amigables de las páginas
 const PAGINAS = {
   '/': '/index.html', '/admin': '/admin.html', '/tarjeta': '/tarjeta.html',
-  '/privacidad': '/legal.html', '/terminos': '/legal.html'
+  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html'
 };
 
 function serveStatic(req, res, url) {
@@ -827,8 +958,9 @@ const servidor = http.createServer(async (req, res) => {
   db = await loadDb();
   // Clave para firmar sesiones; se crea una sola vez y se guarda
   // Fecha del último cambio a los textos del aviso de privacidad y los términos
-  const TEXTOS_LEGALES = '2026-12-01';
+  const TEXTOS_LEGALES = '2026-12-07';
   let nuevo = !db.secreto || !db.vapid;
+  if (limpiarApartados()) nuevo = true;
   if (!db.site.legalActualizado || db.site.legalActualizado < TEXTOS_LEGALES) { db.site.legalActualizado = TEXTOS_LEGALES; nuevo = true; }
   if (!db.secreto) db.secreto = crypto.randomBytes(32).toString('hex');
   prepararPush();

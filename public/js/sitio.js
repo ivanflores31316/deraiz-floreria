@@ -105,6 +105,14 @@
       for (let i = 0; i < l.meta; i++) ps.append(el('span', { class: i < Math.ceil(l.meta / 2) ? 'lleno' : '' }));
     }
 
+    // Fechas especiales
+    const ag = datos.agenda || {};
+    $('#agenda').hidden = !ag.activo;
+    document.querySelector('[data-si="agenda"]').hidden = !ag.activo;
+    $('#agendaTexto').textContent = ag.anticipo
+      ? `Cumpleaños, aniversarios o cualquier fecha que no quieras olvidar. Lo apartas con el ${ag.anticipo}% de anticipo y te lo llevamos a domicilio o lo recoges en la florería.`
+      : 'Cumpleaños, aniversarios o cualquier fecha que no quieras olvidar. Te lo llevamos a domicilio o lo recoges en la florería.';
+
     if (tema) Adornos.particulas(tema);
   }
   function formatoTel(n) {
@@ -252,6 +260,8 @@
     $('#detCant').textContent = cant;
     const agotado = p.disponible === false;
     $('#detAcciones').hidden = agotado; $('#detAgotado').hidden = !agotado;
+    $('#detAgendar').hidden = agotado || !(datos.agenda && datos.agenda.activo);
+    $('#detAgendar').href = '/agendar?producto=' + encodeURIComponent(p.id);
 
     // Tamaños
     const ops = $('#detOpciones'); ops.innerHTML = '';

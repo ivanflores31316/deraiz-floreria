@@ -26,6 +26,7 @@
     <nav class="cabecera__nav" id="nav">
       <a href="#catalogo">Catálogo</a>
       <a href="#galeria" data-si="galeria">Galería</a>
+      <a href="/agendar" data-si="agenda">Agendar</a>
       <a href="#envios" data-si="envios">Envíos</a>
       <a href="#nosotros" data-si="nosotros">Nosotros</a>
       <a href="/tarjeta" data-si="lealtad">Tarjeta</a>
@@ -68,6 +69,17 @@
     <div class="filtros" id="filtros" role="tablist"></div>
     <div class="rejilla" id="rejilla"></div>
     <p class="vacio" id="vacioCatalogo" hidden>Muy pronto publicaremos nuestros arreglos.</p>
+  </section>
+
+  <section class="seccion seccion--agenda" id="agenda" hidden>
+    <div class="agenda-promo">
+      <div>
+        <p class="sobretitulo">Fechas especiales</p>
+        <h2>Aparta su ramo para el día importante</h2>
+        <p id="agendaTexto"></p>
+      </div>
+      <a class="btn btn--solido" href="/agendar">Agendar una fecha</a>
+    </div>
   </section>
 
   <section class="seccion seccion--galeria" id="galeria" hidden>
@@ -154,6 +166,7 @@
         <button class="btn btn--solido" type="button" id="detAgregar">Agregar al pedido</button>
       </div>
       <p class="agotado" id="detAgotado" hidden>Por ahora no está disponible.</p>
+      <a class="detalle__agendar" id="detAgendar" href="/agendar" hidden>Apartar este ramo para una fecha especial</a>
     </div>
   </div>
 </dialog>

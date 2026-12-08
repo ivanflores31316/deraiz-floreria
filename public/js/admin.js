@@ -95,7 +95,7 @@
   }
   function pintarTodo() {
     pintarProductos(); pintarCategorias(); pintarOcasiones(); pintarExtras(); llenarEnvios(); pintarGaleria();
-    pintarTestimonios(); llenarSitio(); pintarLealtad();
+    pintarTestimonios(); llenarSitio(); pintarLealtad(); pintarAgenda();
   }
 
   // ---------- Pestañas ----------
@@ -452,6 +452,114 @@
     }
     catch (err) { aviso(err.message, true); }
   });
+
+  // ---------- Fechas agendadas ----------
+  const fa = $('#formAgenda');
+  const ESTADOS = { pendiente: 'Sin anticipo', apartado: 'Apartado', preparado: 'Preparado', entregado: 'Entregado', cancelado: 'Cancelado' };
+  const hoyLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const diasHasta = f => Math.round((new Date(f + 'T12:00:00') - new Date(hoyLocal() + 'T12:00:00')) / 86400000);
+  const fechaLarga = f => { const t = new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+  let filtroAgenda = 'proximas';
+
+  function pintarAgenda() {
+    const a = D.agenda;
+    fa.activo.checked = !!a.activo; fa.anticipo.value = a.anticipo; fa.politica.value = a.politica || '';
+    pintarApartados();
+  }
+  fa.addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      D.agenda = await api('PUT', '/agenda', { activo: fa.activo.checked, anticipo: fa.anticipo.value, politica: fa.politica.value });
+      pintarAgenda(); aviso(D.agenda.activo ? 'Guardado. Los clientes ya pueden agendar.' : 'Guardado. La página para agendar está desactivada.');
+    } catch (err) { aviso(err.message, true); }
+  });
+  $('#filtrosAgenda').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    filtroAgenda = b.dataset.f;
+    document.querySelectorAll('#filtrosAgenda button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    pintarApartados();
+  });
+
+  function mensajeApartado(a) {
+    const [y, m, d] = a.fecha.split('-');
+    const nombre = a.cliente.nombre.split(' ')[0];
+    if (a.estado === 'pendiente') {
+      return `Hola ${nombre}, recibimos tu solicitud ${a.folio} para el ${d}/${m}/${y}.` +
+        (a.anticipo != null ? ` Para apartar tu fecha el anticipo es de ${dinero.format(a.anticipo)}.` : '');
+    }
+    if (a.estado === 'apartado' || a.estado === 'preparado') return `Hola ${nombre}, tu fecha del ${d}/${m}/${y} (folio ${a.folio}) está apartada.`;
+    return `Hola ${nombre}, sobre tu folio ${a.folio}:`;
+  }
+
+  function pintarApartados() {
+    const hoy = hoyLocal();
+    const activos = x => x.estado !== 'entregado' && x.estado !== 'cancelado';
+    let lista = D.apartados.slice();
+    if (filtroAgenda === 'proximas') lista = lista.filter(x => x.fecha >= hoy && activos(x));
+    else if (filtroAgenda === 'pendientes') lista = lista.filter(x => x.estado === 'pendiente');
+    else if (filtroAgenda === 'pasadas') lista = lista.filter(x => x.fecha < hoy || !activos(x));
+    lista.sort((a, b) => filtroAgenda === 'pasadas' ? b.fecha.localeCompare(a.fecha) : a.fecha.localeCompare(b.fecha));
+
+    // Insignia: entregas activas en los próximos 3 días
+    const urgentes = D.apartados.filter(x => activos(x) && x.fecha >= hoy && diasHasta(x.fecha) <= 3).length;
+    $('#insigniaAgenda').hidden = !urgentes; $('#insigniaAgenda').textContent = urgentes;
+
+    const cont = $('#listaApartados'); cont.innerHTML = '';
+    $('#sinApartados').hidden = lista.length > 0;
+    lista.forEach(a => {
+      const dias = diasHasta(a.fecha);
+      const cuando = dias === 0 ? 'Hoy' : dias === 1 ? 'Mañana' : dias > 1 ? `En ${dias} días` : `Hace ${-dias} ${dias === -1 ? 'día' : 'días'}`;
+      const saldo = a.total == null ? null : Math.max(0, a.total - (a.anticipoRecibido || 0));
+      const estado = el('select', { 'aria-label': 'Estado' }, Object.entries(ESTADOS).map(([k, v]) => el('option', { value: k }, v)));
+      estado.value = a.estado;
+      estado.onchange = () => guardarApartado(a, { estado: estado.value });
+      const recibido = el('input', { type: 'number', min: 0, step: '0.01', value: a.anticipoRecibido || '', placeholder: '0', 'aria-label': 'Anticipo recibido' });
+      recibido.onchange = () => guardarApartado(a, { anticipoRecibido: recibido.value || 0 });
+      const total = el('input', { type: 'number', min: 0, step: '0.01', value: a.total ?? '', placeholder: 'A cotizar', 'aria-label': 'Total' });
+      total.onchange = () => guardarApartado(a, { total: total.value });
+      const notas = el('textarea', { rows: 2, maxlength: 500, placeholder: 'Notas internas (solo tú las ves)' }, a.notasInternas || '');
+      notas.onchange = () => guardarApartado(a, { notasInternas: notas.value }, true);
+      const urg = activos(a) && dias >= 0 && dias <= 3;
+      cont.append(el('article', { class: 'apartado' + (urg ? ' apartado--pronto' : '') + (a.estado === 'cancelado' ? ' apartado--cancelado' : '') },
+        el('header', { class: 'apartado__cabeza' },
+          el('div', {}, el('div', { class: 'apartado__fecha' }, fechaLarga(a.fecha)),
+            el('div', { class: 'apartado__cuando' }, cuando + (a.horario ? ' · ' + a.horario.toLowerCase() : ''))),
+          el('div', { class: 'apartado__folio' }, a.folio, el('span', { class: 'chip chip--' + a.estado }, ESTADOS[a.estado]))),
+        el('div', { class: 'apartado__cuerpo' },
+          el('div', {},
+            el('p', {}, el('strong', {}, `${a.ocasion || 'Fecha especial'} de ${a.para}`)),
+            el('p', {}, a.producto.nombre + (a.producto.op ? ` (${a.producto.op})` : '') +
+              (a.extras.length ? ' · con ' + a.extras.map(x => x.nombre).join(', ') : '')),
+            el('p', {}, a.entrega.tipo === 'zona' ? `Envío a ${a.entrega.zona}: ${a.entrega.direccion}` : 'Recoge en la florería'),
+            el('p', { class: 'apartado__cliente' }, `Pide: ${a.cliente.nombre} · ${telTxt(a.cliente.telefono)}`),
+            a.tarjeta ? el('p', { class: 'apartado__nota' }, 'Tarjeta: ' + a.tarjeta) : null,
+            a.notas ? el('p', { class: 'apartado__nota' }, 'Notas del cliente: ' + a.notas) : null),
+          el('div', { class: 'apartado__montos' },
+            el('label', {}, 'Total', total),
+            el('div', { class: 'apartado__dato' }, el('span', {}, `Anticipo sugerido (${D.agenda.anticipo}%)`), el('strong', {}, a.anticipo == null ? '—' : dinero.format(a.anticipo))),
+            el('label', {}, 'Anticipo recibido', recibido),
+            el('div', { class: 'apartado__dato' }, el('span', {}, 'Saldo por cobrar'), el('strong', {}, saldo == null ? '—' : dinero.format(saldo))),
+            el('label', {}, 'Estado', estado))),
+        notas,
+        el('footer', { class: 'apartado__pie' },
+          el('button', { type: 'button', class: 'btn', onclick: () => window.open('https://wa.me/52' + a.cliente.telefono + '?text=' + encodeURIComponent(mensajeApartado(a)), '_blank', 'noopener') }, 'WhatsApp al cliente'),
+          el('span', { class: 'espacio' }),
+          el('button', {
+            type: 'button', class: 'enlace enlace--peligro', onclick: async () => {
+              if (!(await preguntar(`¿Eliminar el folio ${a.folio}? Si solo se canceló, mejor cámbialo a «Cancelado».`))) return;
+              try { await api('DELETE', '/apartados/' + a.id); D.apartados = D.apartados.filter(x => x !== a); pintarApartados(); aviso('Eliminado'); }
+              catch (err) { aviso(err.message, true); }
+            }
+          }, 'Eliminar'))));
+    });
+  }
+  async function guardarApartado(a, cambios, silencioso) {
+    try {
+      Object.assign(a, await api('PUT', '/apartados/' + a.id, cambios));
+      pintarApartados();
+      if (!silencioso) aviso('Guardado');
+    } catch (err) { aviso(err.message, true); pintarApartados(); }
+  }
 
   // ---------- Ocasiones ----------
   function pintarOcasiones() {

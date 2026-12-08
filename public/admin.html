@@ -32,6 +32,7 @@
     <img src="/img/logo-claro.png" alt="De Raíz Florería" class="lateral__logo">
     <nav class="lateral__nav" id="pestanas">
       <button data-p="productos" aria-current="true">Productos</button>
+      <button data-p="agenda">Fechas agendadas <span class="insignia" id="insigniaAgenda" hidden></span></button>
       <button data-p="categorias">Categorías y ocasiones</button>
       <button data-p="extras">Extras</button>
       <button data-p="envios">Envíos</button>
@@ -60,6 +61,35 @@
       </div>
       <div class="tabla" id="listaProductos"></div>
       <p class="vacio" id="sinProductos" hidden>Aún no hay productos. Crea el primero con el botón «Nuevo producto».</p>
+    </section>
+
+    <!-- Fechas agendadas -->
+    <section data-seccion="agenda" hidden>
+      <header class="encabezado">
+        <div><h2>Fechas agendadas</h2><p>Ramos apartados para una fecha especial. El cliente envía su solicitud por WhatsApp; aquí registras el anticipo y el avance hasta la entrega.</p></div>
+      </header>
+
+      <div class="filtros-agenda" id="filtrosAgenda">
+        <button type="button" data-f="proximas" aria-pressed="true">Próximas</button>
+        <button type="button" data-f="pendientes" aria-pressed="false">Sin anticipo</button>
+        <button type="button" data-f="pasadas" aria-pressed="false">Entregadas y pasadas</button>
+        <button type="button" data-f="todas" aria-pressed="false">Todas</button>
+      </div>
+      <div class="agenda-lista" id="listaApartados"></div>
+      <p class="vacio" id="sinApartados" hidden>No hay fechas en esta vista.</p>
+
+      <form class="formulario formulario--separado" id="formAgenda">
+        <fieldset>
+          <legend>Configuración</legend>
+          <label class="interruptor"><input type="checkbox" name="activo"><span></span>Permitir que los clientes agenden fechas (página /agendar)</label>
+          <label>Anticipo para apartar (%)<input name="anticipo" type="number" min="0" max="100" step="1" required></label>
+          <label>Condiciones del anticipo y cancelaciones <small>Opcional. Se muestran al apartar y en los Términos. Por ejemplo, si el anticipo se reembolsa al cancelar.</small>
+            <textarea name="politica" rows="3" maxlength="1200"></textarea>
+          </label>
+          <p class="ayuda">La anticipación mínima y las zonas de entrega se toman de la sección Envíos.</p>
+          <div><button class="btn btn--solido" type="submit">Guardar configuración</button></div>
+        </fieldset>
+      </form>
     </section>
 
     <!-- Categorías -->

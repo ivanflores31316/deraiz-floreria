@@ -239,3 +239,38 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(101, 92, 37,
   .prod--simple > div:nth-child(3):empty { display: none; }
   .tamano { grid-template-columns: 1fr 100px auto; }
 }
+
+/* ---------- Fechas agendadas ---------- */
+.insignia { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .35rem; margin-left: .35rem; border-radius: 1rem; background: var(--baya); color: #fff; font-size: .72rem; font-weight: 500; }
+.filtros-agenda { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.2rem; }
+.filtros-agenda button { border: 1px solid var(--linea); background: var(--blanco); padding: .45rem .95rem; border-radius: 2rem; font-size: .85rem; color: var(--oliva); }
+.filtros-agenda button[aria-pressed="true"] { background: var(--oliva); border-color: var(--oliva); color: var(--crema); }
+.agenda-lista { display: grid; gap: 1rem; }
+.apartado { background: var(--blanco); border: 1px solid var(--linea); border-left: 4px solid var(--oliva); border-radius: 3px; padding: 1rem 1.2rem; display: grid; gap: .9rem; }
+.apartado--pronto { border-left-color: var(--baya); }
+.apartado--cancelado { opacity: .55; }
+.apartado__cabeza { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.apartado__fecha { font-family: var(--serif); font-size: 1.45rem; color: var(--oliva); line-height: 1.15; }
+.apartado__cuando { font-size: .82rem; color: var(--gris); }
+.apartado--pronto .apartado__cuando { color: var(--baya); font-weight: 500; }
+.apartado__folio { display: grid; justify-items: end; gap: .3rem; font-family: ui-monospace, Consolas, monospace; font-size: .9rem; color: var(--gris); }
+.apartado__cuerpo { display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.4rem; }
+.apartado__cuerpo p { margin: 0 0 .3rem; font-size: .92rem; }
+.apartado__cliente { color: var(--gris); }
+.apartado__nota { font-size: .85rem !important; color: var(--gris); font-style: italic; }
+.apartado__montos { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .9rem; align-content: start; }
+.apartado__montos label { display: grid; gap: .25rem; font-size: .75rem; color: var(--gris); }
+.apartado__montos input, .apartado__montos select { border: 1px solid var(--linea); background: var(--blanco); padding: .4rem .55rem; border-radius: 3px; font-size: .92rem; width: 100%; }
+.apartado__dato { display: grid; gap: .25rem; font-size: .75rem; color: var(--gris); }
+.apartado__dato strong { font-family: var(--serif); font-size: 1.2rem; color: var(--oliva); font-weight: 500; }
+.apartado > textarea { border: 1px solid var(--linea); padding: .5rem .65rem; border-radius: 3px; font-size: .88rem; resize: vertical; }
+.apartado__pie { display: flex; align-items: center; gap: .8rem; }
+.chip--pendiente { background: #f3e0dc; color: var(--baya); }
+.chip--apartado { background: #e4ecd9; color: #3f5a2a; }
+.chip--preparado { background: #f4ead0; color: #7a5b14; }
+.chip--entregado { background: #ebe8e0; color: #6b6a63; }
+.chip--cancelado { background: #ebe8e0; color: #6b6a63; text-decoration: line-through; }
+.formulario--separado { margin-top: 2.6rem; }
+@media (max-width: 860px) {
+  .apartado__cuerpo { grid-template-columns: 1fr; gap: .9rem; }
+}

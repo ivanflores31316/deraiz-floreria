@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda una fecha especial · De Raíz Florería</title>
+<meta name="description" content="Aparta un ramo para una fecha especial: cumpleaños, aniversario o cualquier ocasión. Entrega a domicilio o recoge en tienda.">
+<link rel="icon" type="image/png" href="/img/icono-192.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#655c25">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/sitio.css">
+</head>
+<body>
+<header class="cabecera cabecera--simple">
+  <div class="cabecera__in">
+    <a href="/" class="cabecera__logo" aria-label="Inicio"><img src="/img/logo.png" alt="De Raíz Florería"></a>
+    <a href="/" class="volver">Volver a la tienda</a>
+  </div>
+  <div class="guirnalda" aria-hidden="true"></div>
+</header>
+
+<main class="interior agendar">
+  <p class="vacio" id="cargando">Cargando...</p>
+
+  <section id="inactivo" hidden>
+    <h1>Agenda una fecha especial</h1>
+    <p class="intro">Por el momento no estamos apartando fechas en línea. Escríbenos por WhatsApp y con gusto te atendemos.</p>
+  </section>
+
+  <form id="formAgendar" hidden novalidate>
+    <h1>Agenda una fecha especial</h1>
+    <p class="intro" id="introAgendar"></p>
+
+    <fieldset class="paso">
+      <legend><span>1</span> ¿Para quién y cuándo?</legend>
+      <div class="dos-col">
+        <label>Ocasión<select name="ocasion" id="ocasion"></select></label>
+        <label>Nombre de quien recibe<input name="para" maxlength="80" required autocomplete="off"></label>
+      </div>
+      <div class="dos-col">
+        <label>Fecha<input name="fecha" type="date" required></label>
+        <label>Horario de preferencia
+          <select name="horario">
+            <option value="">Indistinto</option>
+            <option>Por la mañana</option>
+            <option>Por la tarde</option>
+          </select>
+        </label>
+      </div>
+      <p class="nota-campo" id="notaFecha"></p>
+    </fieldset>
+
+    <fieldset class="paso">
+      <legend><span>2</span> Elige el ramo</legend>
+      <div class="elegir-ramo" id="listaRamos"></div>
+      <div id="campoTamano" hidden><label>Tamaño<select name="op" id="tamano"></select></label></div>
+      <div id="bloqueExtras" hidden>
+        <p class="sub">Agrega un detalle</p>
+        <div class="extras-agenda" id="extrasAgenda"></div>
+      </div>
+    </fieldset>
+
+    <fieldset class="paso">
+      <legend><span>3</span> Entrega</legend>
+      <label id="campoEntregaAg">Forma de entrega<select name="entrega" id="entregaAg"></select></label>
+      <label id="campoDireccionAg" hidden>Dirección de entrega<textarea name="direccion" rows="2" maxlength="300" placeholder="Calle, número, colonia y alguna referencia"></textarea></label>
+      <p class="nota-campo" id="notaEntregaAg"></p>
+    </fieldset>
+
+    <fieldset class="paso">
+      <legend><span>4</span> Tus datos y la tarjeta</legend>
+      <div class="dos-col">
+        <label>Tu nombre<input name="nombre" maxlength="80" required autocomplete="name"></label>
+        <label>Tu WhatsApp<input name="telefono" type="tel" inputmode="numeric" required autocomplete="tel" placeholder="10 dígitos"></label>
+      </div>
+      <label>Mensaje para la tarjeta <small>Opcional</small><textarea name="tarjeta" rows="2" maxlength="300"></textarea></label>
+      <label>Notas <small>Opcional. Colores, flores favoritas, si es sorpresa, etc.</small><textarea name="notas" rows="2" maxlength="500"></textarea></label>
+      <label class="trampa" aria-hidden="true">No llenar<input name="sitio" tabindex="-1" autocomplete="off"></label>
+    </fieldset>
+
+    <aside class="resumen" aria-live="polite">
+      <div class="resumen__fila"><span>Total estimado</span><strong id="resTotal"></strong></div>
+      <div class="resumen__fila resumen__fila--anticipo"><span id="resAnticipoTxt"></span><strong id="resAnticipo"></strong></div>
+      <div class="resumen__fila"><span>Saldo el día de la entrega</span><strong id="resSaldo"></strong></div>
+      <p class="resumen__nota" id="resNota"></p>
+    </aside>
+
+    <label class="acepto-agenda">
+      <input type="checkbox" name="acepto">
+      <span>He leído y acepto el <a href="/privacidad" target="_blank">Aviso de privacidad</a> y los <a href="/terminos" target="_blank">Términos y condiciones</a>.</span>
+    </label>
+    <p class="politica" id="politica"></p>
+    <button class="btn btn--solido btn--ancho" type="submit" id="apartar">Apartar mi fecha</button>
+    <p class="error-form" id="errorAgendar" role="alert"></p>
+  </form>
+
+  <section id="listo" hidden>
+    <h1>Tu fecha está casi lista</h1>
+    <div class="caja confirmacion">
+      <p class="folio">Folio <strong id="folio"></strong></p>
+      <p id="listoTexto"></p>
+      <a class="btn btn--whats btn--ancho" id="listoWhats" target="_blank" rel="noopener">Enviar por WhatsApp para confirmar</a>
+      <p class="nota-campo">Tu fecha queda apartada cuando confirmemos tu anticipo por WhatsApp.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="pie pie--simple">
+  <div class="pie__legal">
+    <p>&copy; <span id="anio"></span> De Raíz Florería</p>
+    <nav class="pie__enlaces">
+      <a href="/privacidad">Aviso de privacidad</a>
+      <a href="/terminos">Términos y condiciones</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/js/adornos.js"></script>
+<script src="/js/agendar.js"></script>
+</body>
+</html>
