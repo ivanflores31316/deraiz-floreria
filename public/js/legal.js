@@ -48,7 +48,8 @@
       'Si activas los avisos en tu teléfono, un identificador técnico que nos da tu navegador para enviarte notificaciones. No incluye tu número ni tu ubicación.']);
     p('Si agendas una fecha especial guardamos: tu nombre y tu WhatsApp; el nombre de quien recibe; la fecha, el horario y la dirección de entrega; el mensaje para la tarjeta y tus notas; y el registro del anticipo y del estado de tu pedido. Si nos compartes los datos de otra persona, lo haces solo para que le entreguemos el regalo; solo los usamos para eso. Estos datos se borran automáticamente seis meses después de la fecha agendada.');
     p('Cuando envías un pedido guardamos, para prepararlo y darle seguimiento: tu nombre y tu WhatsApp; los productos que pediste; la forma, la dirección y la fecha de entrega; el mensaje para la tarjeta y tus notas; y el estado de tu pedido. Estos datos se borran automáticamente seis meses después de hacer el pedido.');
-    p('Tu pedido tiene un enlace de seguimiento privado. Quien tenga ese enlace puede ver el estado y los productos, pero no tu teléfono ni tu dirección. Lo que compartas por WhatsApp se rige además por las políticas de ese servicio.');
+    p('Si pides un ramo personalizado, también guardamos las fotos de referencia que subes, tu descripción, los colores, el presupuesto y la ocasión. Sube solo fotos de arreglos o de referencias; no subas fotos de personas ni con datos personales. Las fotos se borran junto con tu pedido.');
+    p('Tu pedido tiene un enlace de seguimiento privado. Quien tenga ese enlace puede ver el estado, los productos y, en su caso, las fotos de referencia, pero no tu teléfono ni tu dirección. Lo que compartas por WhatsApp se rige además por las políticas de ese servicio.');
     p('No recabamos datos personales sensibles ni datos financieros o bancarios. Este sitio no cobra ni procesa pagos.');
 
     h2('Para qué los usamos');

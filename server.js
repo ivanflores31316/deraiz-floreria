@@ -384,13 +384,53 @@ function armarPedido(b) {
     }
   };
 }
+// ---- Ramo personalizado a partir de fotos de referencia ----
+const COLORES = ['Blanco', 'Rosa', 'Rojo', 'Amarillo', 'Naranja', 'Morado', 'Azul', 'Verde', 'Pastel', 'Colores vivos'];
+const fotoCliente = u => typeof u === 'string' && /^\/uploads\/ref-[\w.-]+$/.test(u);
+function armarPersonalizado(b) {
+  const errores = [];
+  const nombre = str(b.nombre, 80), tel = telefono10(b.telefono);
+  const fotos = (Array.isArray(b.fotos) ? b.fotos : []).filter(fotoCliente).slice(0, 3);
+  if (!fotos.length) errores.push('Sube al menos una foto de referencia.');
+  if (nombre.length < 2) errores.push('Escribe tu nombre.');
+  if (tel.length !== 10) errores.push('Escribe tu WhatsApp a 10 dígitos.');
+  const presupuesto = b.presupuesto === '' || b.presupuesto == null ? null : Math.round(Number(b.presupuesto));
+  if (presupuesto !== null && (!Number.isFinite(presupuesto) || presupuesto < 0 || presupuesto > 1000000)) errores.push('Escribe un presupuesto válido.');
+  let entrega = { tipo: 'recoger', zona: '', costo: 0, direccion: '' };
+  if (b.entrega && b.entrega !== 'recoger') {
+    const z = db.envios.zonas.find(x => x.id === b.entrega);
+    if (!z) errores.push('Elige una zona de entrega válida.');
+    else {
+      const dir = str(b.direccion, 300);
+      if (dir.length < 5) errores.push('Escribe la dirección de entrega.');
+      entrega = { tipo: 'zona', zona: z.nombre, costo: z.costo, direccion: dir };
+    }
+  }
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.fecha) ? b.fecha : '';
+  if (b.acepto !== true) errores.push('Para enviar tu solicitud necesitas aceptar el Aviso de privacidad y los Términos.');
+  const colores = (Array.isArray(b.colores) ? b.colores : []).filter(c => COLORES.includes(c)).slice(0, 6);
+  return {
+    errores,
+    pedido: {
+      cliente: { nombre, telefono: tel },
+      lineas: [{ id: '', nombre: 'Ramo personalizado', op: '', extras: [], cant: 1, precio: null }],
+      personalizado: { fotos, descripcion: str(b.descripcion, 800), colores, presupuesto, ocasion: str(b.ocasion, 60) },
+      entrega, fecha, tarjeta: str(b.tarjeta, 300), notas: '', total: null, aConsultar: true
+    }
+  };
+}
+
 // Lo que ve cualquiera con el enlace de seguimiento: sin teléfono ni dirección
 function seguimientoPublico(x, tipo) {
   const base = { tipo, folio: x.folio, estado: x.estado, historial: x.historial || [], creado: x.creado, nombre: x.cliente.nombre.split(' ')[0],
     entrega: { tipo: x.entrega.tipo, zona: x.entrega.zona }, fecha: x.fecha, total: x.total };
   if (tipo === 'pedido') return Object.assign(base, {
     lineas: x.lineas.map(l => ({ cant: l.cant, nombre: l.nombre, detalle: [l.op, ...l.extras.map(e => 'con ' + e)].filter(Boolean).join(', ') })),
-    aConsultar: x.aConsultar
+    aConsultar: x.aConsultar,
+    personalizado: x.personalizado ? {
+      fotos: x.personalizado.fotos, colores: x.personalizado.colores, presupuesto: x.personalizado.presupuesto,
+      ocasion: x.personalizado.ocasion, descripcion: x.personalizado.descripcion
+    } : null
   });
   return Object.assign(base, {
     horario: x.horario, ocasion: x.ocasion, para: x.para.split(' ')[0], anticipo: x.anticipo, anticipoPagado: (x.anticipoRecibido || 0) > 0,
@@ -436,6 +476,7 @@ function cleanUploads() {
   db.testimonios.forEach(t => add(t.foto));
   db.productos.forEach(p => (p.fotos || []).forEach(add));
   db.galeria.forEach(g => add(g.url));
+  db.pedidos.forEach(x => ((x.personalizado && x.personalizado.fotos) || []).forEach(add));
   // Respeta las fotos recién subidas que aún no se guardan en ningún formulario
   const limite = Date.now() - 6 * HORA;
   if (mongo) {
@@ -599,6 +640,38 @@ async function api(req, res, url) {
     }, pedido);
     db.pedidos.push(x); await saveDb();
     return send(res, 200, { folio: x.folio, codigo: x.codigo, total: x.total, aConsultar: x.aConsultar });
+  }
+
+  // ---- Ramo personalizado ----
+  if (m === 'POST' && route === '/personalizado/foto') {
+    if (excedido(req, 'foto-cliente', 20, HORA)) return send(res, 429, { error: MUCHOS });
+    const { data } = await readBody(req, 6 * 1024 * 1024);
+    const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(data || '');
+    if (!match) return send(res, 400, { error: 'La foto debe ser JPG, PNG o WEBP.' });
+    const buf = Buffer.from(match[2], 'base64');
+    // Confirmar que de verdad es una imagen revisando sus primeros bytes
+    const esJpg = buf[0] === 0xff && buf[1] === 0xd8, esPng = buf.slice(1, 4).toString() === 'PNG', esWebp = buf.slice(8, 12).toString() === 'WEBP';
+    if (!(esJpg || esPng || esWebp) || buf.length > 4 * 1024 * 1024) return send(res, 400, { error: 'No pudimos leer esa foto. Prueba con otra.' });
+    const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+    const name = 'ref-' + Date.now() + '-' + newId() + '.' + ext;
+    await guardarFoto(name, buf, 'image/' + match[1]);
+    return send(res, 200, { url: '/uploads/' + name });
+  }
+  if (m === 'POST' && route === '/personalizado') {
+    if (!db.site.whatsapp) return send(res, 403, { error: 'Por el momento no estamos recibiendo solicitudes en línea.' });
+    if (excedido(req, 'pedido', 10, HORA)) return send(res, 429, { error: MUCHOS });
+    const b = await readBody(req);
+    if (b.sitio) return send(res, 200, { ok: true }); // campo trampa: lo llenan solo los robots
+    const { errores, pedido } = armarPersonalizado(b);
+    if (errores.length) return send(res, 400, { error: errores[0] });
+    db.folioPedido += 1;
+    const x = Object.assign({
+      id: newId(), folio: 'P-' + String(db.folioPedido).padStart(4, '0'), codigo: codigoSeguimiento(), creado: Date.now(),
+      estado: 'recibido', historial: [{ estado: 'recibido', t: Date.now() }], notasInternas: '',
+      acepto: { fecha: Date.now(), version: db.site.legalActualizado || 'inicial' }
+    }, pedido);
+    db.pedidos.push(x); await saveDb();
+    return send(res, 200, { folio: x.folio, codigo: x.codigo });
   }
 
   // ---- Seguimiento público (con el código del enlace) ----
@@ -771,9 +844,12 @@ async function api(req, res, url) {
         x.estado = b.estado;
       }
       if ('total' in b) {
-        const v = Number(b.total);
-        if (!Number.isFinite(v) || v < 0) return send(res, 400, { error: 'Escribe un total válido.' });
-        x.total = redondear(v); x.aConsultar = false;
+        if (b.total === '' || b.total === null) { if (x.personalizado) { x.total = null; x.aConsultar = true; } }
+        else {
+          const v = Number(b.total);
+          if (!Number.isFinite(v) || v < 0) return send(res, 400, { error: 'Escribe un total válido.' });
+          x.total = redondear(v); x.aConsultar = false;
+        }
       }
       if ('notasInternas' in b) x.notasInternas = str(b.notasInternas, 500);
       await saveDb();
@@ -1008,7 +1084,7 @@ async function serveFoto(res, url) {
 // Direcciones amigables de las páginas
 const PAGINAS = {
   '/': '/index.html', '/admin': '/admin.html', '/tarjeta': '/tarjeta.html',
-  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html', '/seguimiento': '/seguimiento.html'
+  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html', '/seguimiento': '/seguimiento.html', '/personalizado': '/personalizado.html'
 };
 
 function serveStatic(req, res, url) {
@@ -1086,9 +1162,10 @@ const servidor = http.createServer(async (req, res) => {
   db = await loadDb();
   // Clave para firmar sesiones; se crea una sola vez y se guarda
   // Fecha del último cambio a los textos del aviso de privacidad y los términos
-  const TEXTOS_LEGALES = '2026-12-08';
+  const TEXTOS_LEGALES = '2026-12-09';
   let nuevo = !db.secreto || !db.vapid;
   if (limpiarApartados()) nuevo = true;
+  cleanUploads();
   if (!db.site.legalActualizado || db.site.legalActualizado < TEXTOS_LEGALES) { db.site.legalActualizado = TEXTOS_LEGALES; nuevo = true; }
   if (!db.secreto) db.secreto = crypto.randomBytes(32).toString('hex');
   prepararPush();

@@ -105,6 +105,10 @@
       for (let i = 0; i < l.meta; i++) ps.append(el('span', { class: i < Math.ceil(l.meta / 2) ? 'lleno' : '' }));
     }
 
+    // Ramo personalizado (necesita el WhatsApp de la florería)
+    $('#personalizado').hidden = !s.whatsapp;
+    document.querySelector('[data-si="personalizado"]').hidden = !s.whatsapp;
+
     // Fechas especiales
     const ag = datos.agenda || {};
     $('#agenda').hidden = !ag.activo;

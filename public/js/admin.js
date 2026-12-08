@@ -582,6 +582,11 @@
       entregado: `Hola ${nombre}, gracias por tu compra (${x.folio}).`,
       cancelado: `Hola ${nombre}, sobre tu pedido ${x.folio}:`
     }[x.estado];
+    if (x.personalizado && x.estado === 'recibido') {
+      return (x.total != null
+        ? `Hola ${nombre}, te comparto la cotización de tu ramo personalizado (${x.folio}): ${dinero.format(x.total)}.`
+        : `Hola ${nombre}, recibimos las fotos de tu ramo personalizado (${x.folio}).`) + '\nSeguimiento: ' + enlaceSeg(x.codigo);
+    }
     return txt + '\nSeguimiento: ' + enlaceSeg(x.codigo);
   }
   function pintarPedidos() {
@@ -601,7 +606,8 @@
         .map(([k, v]) => el('option', { value: k }, v)));
       estado.value = x.estado;
       estado.onchange = () => guardarPedido(x, { estado: estado.value });
-      const total = el('input', { type: 'number', min: 0, step: '0.01', value: x.total, 'aria-label': 'Total' });
+      const total = el('input', { type: 'number', min: 0, step: '0.01', value: x.total ?? '', placeholder: x.personalizado ? 'Escribe la cotización' : '', 'aria-label': 'Total' });
+      const pz = x.personalizado;
       total.onchange = () => guardarPedido(x, { total: total.value });
       const notas = el('textarea', { rows: 2, maxlength: 500, placeholder: 'Notas internas (solo tú las ves)' }, x.notasInternas || '');
       notas.onchange = () => guardarPedido(x, { notasInternas: notas.value }, true);
@@ -609,17 +615,22 @@
         el('header', { class: 'apartado__cabeza' },
           el('div', {}, el('div', { class: 'apartado__fecha' }, x.cliente.nombre),
             el('div', { class: 'apartado__cuando' }, 'Pedido el ' + fechaHora(x.creado) + (x.fecha ? ' · Entrega: ' + fechaLarga(x.fecha) : ''))),
-          el('div', { class: 'apartado__folio' }, x.folio, el('span', { class: 'chip chip--' + (x.estado === 'recibido' ? 'pendiente' : x.estado === 'entregado' || x.estado === 'cancelado' ? x.estado : 'apartado') }, ESTADOS_PED[x.estado]))),
+          el('div', { class: 'apartado__folio' }, x.folio, pz ? el('span', { class: 'chip' }, 'Personalizado') : null, el('span', { class: 'chip chip--' + (x.estado === 'recibido' ? 'pendiente' : x.estado === 'entregado' || x.estado === 'cancelado' ? x.estado : 'apartado') }, ESTADOS_PED[x.estado]))),
         el('div', { class: 'apartado__cuerpo' },
           el('div', {},
-            ...x.lineas.map(l => el('p', {}, `${l.cant} × ${l.nombre}` + [l.op, ...l.extras.map(e => 'con ' + e)].filter(Boolean).map(t => ' · ' + t).join('') +
+            pz ? el('div', { class: 'ped-fotos' }, pz.fotos.map(u => el('a', { href: u, target: '_blank', rel: 'noopener' }, el('img', { src: u, alt: 'Foto de referencia' })))) : null,
+            pz && pz.descripcion ? el('p', {}, el('strong', {}, 'Lo quiere así: '), pz.descripcion) : null,
+            pz && pz.colores.length ? el('p', {}, 'Colores: ' + pz.colores.join(', ')) : null,
+            pz && pz.presupuesto != null ? el('p', {}, 'Presupuesto aproximado: ' + dinero.format(pz.presupuesto)) : null,
+            pz && pz.ocasion ? el('p', {}, 'Ocasión: ' + pz.ocasion) : null,
+            ...x.lineas.filter(() => !pz).map(l => el('p', {}, `${l.cant} × ${l.nombre}` + [l.op, ...l.extras.map(e => 'con ' + e)].filter(Boolean).map(t => ' · ' + t).join('') +
               (l.precio == null ? ' (a consultar)' : ' — ' + dinero.format(l.precio * l.cant)))),
             el('p', {}, recoge ? 'Recoge en la florería' : `Envío a ${x.entrega.zona} (${dinero.format(x.entrega.costo)}): ${x.entrega.direccion}`),
             el('p', { class: 'apartado__cliente' }, 'WhatsApp: ' + telTxt(x.cliente.telefono)),
             x.tarjeta ? el('p', { class: 'apartado__nota' }, 'Tarjeta: ' + x.tarjeta) : null,
             x.notas ? el('p', { class: 'apartado__nota' }, 'Notas del cliente: ' + x.notas) : null),
           el('div', { class: 'apartado__montos' },
-            el('label', {}, x.aConsultar ? 'Total (incluye productos a consultar)' : 'Total', total),
+            el('label', {}, pz ? 'Cotización' : x.aConsultar ? 'Total (incluye productos a consultar)' : 'Total', total),
             el('label', {}, 'Estado', estado))),
         notas,
         el('footer', { class: 'apartado__pie' },

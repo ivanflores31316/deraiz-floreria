@@ -25,7 +25,7 @@
     ];
     const recoge = d.entrega.tipo !== 'zona';
     return [
-      ['recibido', 'Pedido recibido', 'Lo revisaremos y te confirmaremos por WhatsApp.'],
+      d.personalizado ? ['recibido', 'Solicitud recibida', 'Revisamos tus fotos y te enviamos la cotización por WhatsApp.'] : ['recibido', 'Pedido recibido', 'Lo revisaremos y te confirmaremos por WhatsApp.'],
       ['confirmado', 'Confirmado', 'Tu pedido quedó confirmado.'],
       ['preparando', 'En preparación', 'Estamos armando tu pedido.'],
       recoge ? ['listo', 'Listo para recoger', 'Ya puedes pasar por él a la florería.'] : ['en_camino', 'En camino', 'Tu pedido va en camino.'],
@@ -70,6 +70,15 @@
     });
     ol.classList.toggle('seg-pasos--cancelado', cancelado);
 
+    // Pedido personalizado: fotos de referencia y lo que pidió el cliente
+    document.querySelectorAll('.seg-fotos, .seg-nota').forEach(n => n.remove());
+    const pz = d.personalizado;
+    if (pz) {
+      const caja = $('#sLineas');
+      const fotos = el('div', { class: 'seg-fotos' }, pz.fotos.map((u, i) => el('img', { src: u, alt: 'Foto de referencia ' + (i + 1), loading: 'lazy' })));
+      caja.before(fotos);
+      if (pz.descripcion) caja.before(el('p', { class: 'seg-nota' }, pz.descripcion));
+    }
     const ul = $('#sLineas'); ul.innerHTML = '';
     d.lineas.forEach(l => ul.append(el('li', {}, el('span', {}, `${l.cant} × ${l.nombre}`), l.detalle ? el('small', {}, l.detalle) : null)));
 
@@ -78,7 +87,12 @@
     if (d.tipo === 'apartado') dato('Ocasión', `${d.ocasion || 'Fecha especial'} de ${d.para}`);
     dato('Entrega', d.entrega.tipo === 'zona' ? `A domicilio (${d.entrega.zona})` : 'Recoger en la florería');
     dato('Fecha', d.fecha ? fechaCorta(d.fecha) + (d.horario ? ', ' + d.horario.toLowerCase() : '') : '');
-    if (d.total != null) dato('Total', dinero.format(d.total) + (d.aConsultar ? ' más productos a consultar' : ''));
+    if (pz) {
+      dato('Colores', pz.colores.join(', '));
+      dato('Presupuesto', pz.presupuesto != null ? dinero.format(pz.presupuesto) : '');
+      dato('Ocasión', pz.ocasion);
+      dato('Cotización', d.total != null ? dinero.format(d.total) : 'Te la enviamos por WhatsApp');
+    } else if (d.total != null) dato('Total', dinero.format(d.total) + (d.aConsultar ? ' más productos a consultar' : ''));
     else dato('Total', 'Por cotizar');
     if (d.tipo === 'apartado' && d.anticipo != null) dato('Anticipo', dinero.format(d.anticipo) + (d.anticipoPagado ? ' (recibido)' : ' (pendiente)'));
 
