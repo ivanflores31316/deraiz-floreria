@@ -1,0 +1,16 @@
+{
+  "name": "De Raíz Administración",
+  "short_name": "De Raíz Admin",
+  "description": "Panel de administración de De Raíz Florería",
+  "lang": "es-MX",
+  "id": "/admin",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#f6f0e2",
+  "theme_color": "#2c3822",
+  "icons": [
+    { "src": "/img/icono-admin-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/img/icono-admin-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

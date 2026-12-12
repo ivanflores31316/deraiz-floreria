@@ -1589,6 +1589,13 @@ function serveStatic(req, res, url) {
     });
   }
   if (['/admin.html', '/admin', '/caja', '/caja.html', '/control'].includes(p)) res.setHeader('X-Robots-Tag', 'noindex');
+  if (p === '/control') {
+    return fs.readFile(path.join(PUBLIC, 'caja.html'), 'utf8', (err, html) => {
+      if (err) { res.writeHead(500); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(html.replace(/<!--APP-->[\s\S]*?<!--\/APP-->/, '<link rel="manifest" href="/manifest-control.webmanifest">\n<link rel="apple-touch-icon" href="/img/apple-touch-icon-admin.png">\n<meta name="theme-color" content="#2c3822">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="apple-mobile-web-app-title" content="De Raíz Admin">').replace('<title>Caja · De Raíz Florería</title>', '<title>Control · De Raíz Florería</title>'));
+    });
+  }
   if (/^\/seguimiento\/[\w-]+$/.test(p)) p = '/seguimiento';
   p = PAGINAS[p] || p;
   const file = path.normalize(path.join(PUBLIC, p));
