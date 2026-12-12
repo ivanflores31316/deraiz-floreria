@@ -547,9 +547,11 @@ const clavesReceta = () => db.productos.flatMap(p => p.opciones && p.opciones.le
 function porCobrar() {
   const l = [];
   db.pedidos.forEach(x => {
-    if (x.pagado || ['entregado', 'cancelado'].includes(x.estado) || !(x.total > 0)) return;
-    l.push({ tipo: 'pedido', id: x.id, folio: x.folio, nombre: x.cliente.nombre, monto: x.total, accion: 'Cobrar pedido',
-      detalle: x.lineas.map(y => y.cant + ' ' + y.nombre + (y.op ? ' ' + y.op : '')).join(', ') + (x.fecha ? ' · para el ' + x.fecha : '') });
+    if (x.pagado || x.estado === 'cancelado' || !(x.total > 0)) return;
+    const pendiente = redondear(x.total - (x.cobrado || 0));
+    if (pendiente <= 0) return;
+    l.push({ tipo: 'pedido', id: x.id, folio: x.folio, nombre: x.cliente.nombre, monto: pendiente, accion: x.cobrado ? 'Cobrar resto' : 'Cobrar pedido',
+      detalle: x.lineas.map(y => y.cant + ' ' + y.nombre + (y.op ? ' ' + y.op : '')).join(', ') + (x.fecha ? ' · para el ' + x.fecha + (x.hora ? ' a las ' + x.hora : '') : '') });
   });
   db.apartados.forEach(a => {
     if (a.total == null || ['entregado', 'cancelado'].includes(a.estado)) return;
@@ -559,6 +561,58 @@ function porCobrar() {
     else if (recibido < a.total) l.push({ tipo: 'saldo', id: a.id, folio: a.folio, nombre: a.cliente.nombre, monto: redondear(a.total - recibido), accion: 'Cobrar resto', detalle });
   });
   return l;
+}
+
+// Reparte un presupuesto en tallos: un tallo de cada flor por turno, relleno 1 por cada 3 flores
+function repartirRamo(presupuesto, ids) {
+  const env = db.caja.insumos.filter(x => !esFlorInsumo(x) && x.base > 0 && insumoConPrecio(x));
+  let resto = presupuesto - env.reduce((a, x) => a + precioInsumo(x) * x.base, 0);
+  const flores = ids.map(insumo).filter(x => x && esFlorInsumo(x) && insumoConPrecio(x));
+  const cant = {}; flores.forEach(x => { cant[x.id] = 0; });
+  const esRelleno = x => x.tipo === 'Relleno y follaje';
+  const hayFlor = flores.some(x => !esRelleno(x));
+  const tope = () => Math.ceil(flores.filter(x => !esRelleno(x)).reduce((a, x) => a + cant[x.id], 0) / 3);
+  for (const fase of [1, 2]) {
+    let puso = true;
+    while (puso) {
+      puso = false;
+      for (const x of flores) {
+        if (fase === 1 && hayFlor && esRelleno(x) && cant[x.id] >= tope()) continue;
+        if (precioInsumo(x) <= resto) { cant[x.id]++; resto -= precioInsumo(x); puso = true; }
+      }
+    }
+  }
+  return [...flores.filter(x => cant[x.id] > 0).map(x => ({ i: x.id, c: cant[x.id] })), ...env.map(x => ({ i: x.id, c: x.base }))];
+}
+const ESTADOS_TEXTO = { recibido: 'Recibido', confirmado: 'Confirmado', preparando: 'Preparando', en_camino: 'En camino', listo: 'Listo para recoger',
+  entregado: 'Entregado', cancelado: 'Cancelado', pendiente: 'Falta anticipo', apartado: 'Apartado', preparado: 'Preparado' };
+function pedidosCaja() {
+  const hoy = diaMx(), l = [];
+  const vigente = (estado, t) => !['entregado', 'cancelado'].includes(estado) || diaMx(t) === hoy;
+  db.pedidos.forEach(x => {
+    const ultimo = (x.historial || []).slice(-1)[0];
+    if (!vigente(x.estado, ultimo ? ultimo.t : x.creado)) return;
+    l.push({ tipo: 'pedido', id: x.id, folio: x.folio, codigo: x.codigo, origen: x.origen === 'caja' ? 'Caja' : 'Tienda en línea',
+      nombre: x.cliente.nombre, telefono: x.cliente.telefono, fecha: x.fecha || '', hora: x.hora || '', estado: x.estado,
+      entrega: x.entrega, detalle: x.personalizado ? 'Ramo personalizado' + (x.personalizado.descripcion ? ': ' + x.personalizado.descripcion : '') : x.lineas.map(y => y.cant + ' ' + y.nombre + (y.op ? ' (' + y.op + ')' : '')).join(', '),
+      receta: (x.receta || []).filter(r => insumo(r.i)).map(r => ({ c: r.c, nombre: insumo(r.i).nombre, unidad: insumo(r.i).unidad })),
+      tarjeta: x.tarjeta || '', notas: x.notas || '', total: x.total, pendiente: x.total > 0 && !x.pagado ? redondear(x.total - (x.cobrado || 0)) : 0 });
+  });
+  db.apartados.forEach(a => {
+    const ultimo = (a.historial || []).slice(-1)[0];
+    if (!vigente(a.estado, ultimo ? ultimo.t : a.creado)) return;
+    l.push({ tipo: 'apartado', id: a.id, folio: a.folio, codigo: a.codigo, origen: 'Fecha agendada', nombre: a.cliente.nombre, telefono: a.cliente.telefono,
+      fecha: a.fecha, hora: a.horario || '', estado: a.estado, entrega: a.entrega, receta: [],
+      detalle: `${a.producto.nombre}${a.producto.op ? ' (' + a.producto.op + ')' : ''}${a.extras.length ? ' con ' + a.extras.map(e => e.nombre).join(', ') : ''} · para ${a.para}`,
+      tarjeta: a.tarjeta || '', notas: a.notas || '', total: a.total, pendiente: a.total == null ? 0 : redondear(a.total - (a.anticipoRecibido || 0)) });
+  });
+  return l.sort((a, b) => (a.fecha || '9999') .localeCompare(b.fecha || '9999') || (a.hora || '99').localeCompare(b.hora || '99'));
+}
+// Descuenta del inventario las flores de un pedido de la caja cuando ya se armó
+function descontarPedido(x, rol) {
+  if (x.descontado || !(x.receta || []).length) return;
+  x.descontado = true;
+  x.receta.forEach(r => { const y = insumo(r.i); if (!y) return; y.stock = Math.max(0, redondear(y.stock - r.c)); movCaja(rol, 'Pedido armado', y.id, -r.c, x.folio); });
 }
 
 function datosCaja(rol) {
@@ -575,7 +629,10 @@ function datosCaja(rol) {
       venta: insumoConPrecio(x) ? precioInsumo(x) : 0, base: x.base || 0 }, dueno ? { costo: x.costo, precio: x.precio || 0 } : {})),
     recetas: db.caja.recetas,
     porCobrar: porCobrar(),
-    ventas: db.caja.ventas.filter(v => v.dia === hoy),
+    // Lo vendido en dinero solo lo ve el dueño
+    ventas: dueno ? db.caja.ventas.filter(v => v.dia === hoy) : [],
+    pedidos: pedidosCaja(),
+    envios: { recoger: db.envios.recoger !== false, zonas: db.envios.zonas.map(z => ({ id: z.id, nombre: z.nombre, costo: z.costo })) },
     mermasMes: { n: mermas.length, monto: dueno ? redondear(mermas.reduce((a, x) => a + x.monto, 0)) : null }
   };
 }
@@ -643,8 +700,14 @@ async function apiCaja(req, res, route, m) {
         if (cobros.some(x => x.id === l.id)) continue;
         const pc = porCobrar().find(x => x.tipo === l.tipo && x.id === l.id);
         if (!pc) return error('Ese cobro ya no está pendiente. Revisa «Por cobrar».');
-        lineas.push({ nombre: `${pc.folio} · ${pc.accion.replace('Cobrar ', '')}`, detalle: pc.nombre, precio: pc.monto, cant: 1 });
-        cobros.push(pc);
+        let monto = pc.monto, concepto = pc.accion.replace('Cobrar ', '');
+        if (pc.tipo === 'pedido' && l.monto != null) {
+          monto = numero(l.monto, 1, pc.monto);
+          if (monto == null) return error(`El anticipo debe ser entre $1 y $${pc.monto}.`);
+          if (monto < pc.monto) concepto = 'anticipo';
+        }
+        lineas.push({ nombre: `${pc.folio} · ${concepto}`, detalle: pc.nombre, precio: monto, cant: 1 });
+        cobros.push(Object.assign({}, pc, { monto }));
       }
     }
     if (!lineas.length) return error('La venta está vacía.');
@@ -687,8 +750,11 @@ async function apiCaja(req, res, route, m) {
       movCaja(rol, 'Venta', i, -c, folio);
     }
     for (const pc of cobros) {
-      if (pc.tipo === 'pedido') { const x = db.pedidos.find(y => y.id === pc.id); if (x) x.pagado = folio; }
-      else {
+      if (pc.tipo === 'pedido') {
+        const x = db.pedidos.find(y => y.id === pc.id); if (!x) continue;
+        x.cobrado = redondear((x.cobrado || 0) + pc.monto);
+        if (x.cobrado >= x.total) x.pagado = folio;
+      } else {
         const a = db.apartados.find(y => y.id === pc.id);
         if (!a) continue;
         a.anticipoRecibido = redondear((a.anticipoRecibido || 0) + pc.monto);
@@ -707,12 +773,72 @@ async function apiCaja(req, res, route, m) {
     return send(res, 200, { venta, sello, datos: datosCaja(rol) });
   }
 
+  // ---- Agendar un pedido desde la caja: queda junto con los de la tienda en línea ----
+  if (m === 'POST' && route === '/caja/pedido') {
+    const b = await readBody(req);
+    const nombre = str(b.nombre, 80), tel = telefono10(b.telefono);
+    if (nombre.length < 2) return send(res, 400, { error: 'Escribe el nombre del cliente.' });
+    if (tel.length !== 10) return send(res, 400, { error: 'Escribe el celular a 10 dígitos.' });
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.fecha) ? b.fecha : '';
+    if (!fecha || fecha < diaMx()) return send(res, 400, { error: 'Elige una fecha de hoy en adelante.' });
+    const hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(b.hora) ? b.hora : '';
+    if (!hora) return send(res, 400, { error: 'Escribe la hora en que pasan o se entrega.' });
+    const presupuesto = numero(b.presupuesto, 50, 100000);
+    if (presupuesto == null) return send(res, 400, { error: 'Escribe el presupuesto (mínimo $50).' });
+    let entrega = { tipo: 'recoger', zona: '', costo: 0, direccion: '' };
+    if (b.entrega === 'domicilio') {
+      const dir = str(b.direccion, 300);
+      if (dir.length < 5) return send(res, 400, { error: 'Escribe la dirección de entrega.' });
+      const z = db.envios.zonas.find(y => y.id === b.zona);
+      if (db.envios.zonas.length && !z) return send(res, 400, { error: 'Elige la zona de entrega.' });
+      entrega = { tipo: 'zona', zona: z ? z.nombre : 'A domicilio', costo: z ? z.costo : 0, direccion: dir };
+    }
+    const ids = (Array.isArray(b.flores) ? b.flores : []).filter(i => typeof i === 'string' && insumo(i) && esFlorInsumo(insumo(i))).slice(0, 12);
+    const otras = str(b.otras, 200);
+    if (!ids.length && !otras) return send(res, 400, { error: 'Elige las flores o escribe cuáles lleva.' });
+    const flores = [...ids.map(i => insumo(i).nombre), ...(otras ? [otras] : [])];
+    db.folioPedido += 1;
+    const x = {
+      id: newId(), folio: 'P-' + String(db.folioPedido).padStart(4, '0'), codigo: codigoSeguimiento(), creado: Date.now(),
+      origen: 'caja', quien: dueno ? 'Dueño' : 'Florista', estado: 'confirmado', historial: [{ estado: 'confirmado', t: Date.now() }],
+      cliente: { nombre, telefono: tel }, fecha, hora, entrega,
+      lineas: [{ id: '', nombre: 'Ramo de ' + presupuesto.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }), op: flores.join(', '), extras: [], cant: 1, precio: presupuesto }],
+      receta: repartirRamo(presupuesto, ids), tarjeta: str(b.tarjeta, 300), notas: str(b.notas, 500),
+      total: redondear(presupuesto + entrega.costo), aConsultar: false, cobrado: 0
+    };
+    db.pedidos.unshift(x);
+    movCaja(rol, 'Pedido agendado', '', 0, `${x.folio} · ${nombre} · ${fecha} ${hora}`, x.total);
+    await saveDb();
+    return send(res, 200, { pedido: { id: x.id, folio: x.folio, codigo: x.codigo, total: x.total, fecha, hora, nombre, telefono: tel, entrega }, datos: datosCaja(rol) });
+  }
+  // Cambiar el estado de un pedido o fecha agendada desde la caja
+  if (m === 'PUT' && (mm = /^\/caja\/pedidos\/(pedido|apartado)\/(\w+)$/.exec(route))) {
+    const b = await readBody(req);
+    const lista = mm[1] === 'pedido' ? db.pedidos : db.apartados;
+    const x = lista.find(y => y.id === mm[2]);
+    if (!x) return send(res, 404, { error: 'Ese pedido ya no existe.' });
+    const validos = mm[1] === 'pedido' ? ESTADOS_PEDIDO : ESTADOS;
+    if (!validos.includes(b.estado)) return send(res, 400, { error: 'Estado no válido.' });
+    if (b.estado === 'cancelado' && !dueno) return send(res, 403, { error: 'Solo el dueño puede cancelar un pedido.' });
+    if (x.estado !== b.estado) {
+      x.historial = (x.historial || []).concat({ estado: b.estado, t: Date.now() }).slice(-20);
+      x.estado = b.estado;
+      if (['listo', 'en_camino', 'entregado'].includes(b.estado)) descontarPedido(x, rol);
+      if (b.estado === 'cancelado' && x.descontado) {
+        x.descontado = false;
+        (x.receta || []).forEach(r => { const y = insumo(r.i); if (y) { y.stock = redondear(y.stock + r.c); movCaja(rol, 'Cancelación', y.id, r.c, x.folio); } });
+      }
+      movCaja(rol, 'Estado de pedido', '', 0, `${x.folio} · ${ESTADOS_TEXTO[b.estado] || b.estado}`);
+    }
+    return listo();
+  }
+
   // Pedido o anticipo que ya se pagó por fuera de la caja (transferencia previa, etc.)
   if (m === 'POST' && route === '/caja/porcobrar/pagado') {
     const b = await readBody(req);
     const pc = porCobrar().find(x => x.tipo === b.tipo && x.id === b.id);
     if (!pc) return send(res, 404, { error: 'Ese cobro ya no está pendiente.' });
-    if (pc.tipo === 'pedido') db.pedidos.find(y => y.id === pc.id).pagado = 'fuera de caja';
+    if (pc.tipo === 'pedido') { const x = db.pedidos.find(y => y.id === pc.id); x.cobrado = x.total; x.pagado = 'fuera de caja'; }
     else {
       const a = db.apartados.find(y => y.id === pc.id);
       a.anticipoRecibido = redondear((a.anticipoRecibido || 0) + pc.monto);
@@ -766,7 +892,7 @@ async function apiCaja(req, res, route, m) {
     v.cancelada = true;
     for (const [i, c] of Object.entries(v.consumo || {})) { const x = insumo(i); if (x) { x.stock = redondear(x.stock + c); movCaja(rol, 'Cancelación', i, c, v.folio); } }
     for (const pc of v.cobros || []) {
-      if (pc.tipo === 'pedido') { const x = db.pedidos.find(y => y.id === pc.id); if (x) delete x.pagado; }
+      if (pc.tipo === 'pedido') { const x = db.pedidos.find(y => y.id === pc.id); if (x) { delete x.pagado; x.cobrado = Math.max(0, redondear((x.cobrado || 0) - pc.monto)); } }
       else { const a = db.apartados.find(y => y.id === pc.id); if (a) a.anticipoRecibido = Math.max(0, redondear((a.anticipoRecibido || 0) - pc.monto)); }
     }
     if (!Object.keys(v.consumo || {}).length) movCaja(rol, 'Cancelación', '', 0, v.folio, v.total);

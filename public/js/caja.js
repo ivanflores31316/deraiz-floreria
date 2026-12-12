@@ -100,6 +100,9 @@
     if (!DUENO && D.dueno) { olvidarSesion(); return mostrarEntrar(); }
     $('#v-entrar').hidden = true;
     $('#pestanas').hidden = false; $('#cerrarCaja').hidden = false;
+    // Las ventas en dinero y el corte solo los ve el dueño
+    $('[data-v="ventas"]').hidden = !D.dueno;
+    if (vista === 'ventas' && !D.dueno) vista = 'vender';
     if (DUENO && !D.claveCreada) { actual = 'ajustes'; return irA('control'); }
     irA(vista);
   }
@@ -109,7 +112,7 @@
   function irA(v) {
     vista = v;
     $$('#pestanas button').forEach(x => x.setAttribute('aria-current', String(x.dataset.v === v)));
-    ['entrar', 'vender', 'armar', 'inventario', 'porcobrar', 'ventas', 'control'].forEach(n => { $('#v-' + n).hidden = n !== v; });
+    ['entrar', 'vender', 'pedidos', 'armar', 'inventario', 'porcobrar', 'ventas', 'control'].forEach(n => { $('#v-' + n).hidden = n !== v; });
     refrescar();
     scrollTo(0, 0);
   }
@@ -117,7 +120,9 @@
     if (!D) return;
     const n = $('[data-v="porcobrar"] .num');
     n.textContent = D.porCobrar.length; n.hidden = !D.porCobrar.length;
-    ({ vender: pintar, armar, inventario, porcobrar: pintarPorCobrar, ventas: pintarVentas, control: () => sub(actual) })[vista]();
+    const np = $('[data-v="pedidos"] .num'), hoyN = D.pedidos.filter(x => x.fecha && x.fecha <= hoyMx() && !['entregado', 'cancelado'].includes(x.estado)).length;
+    np.textContent = hoyN; np.hidden = !hoyN;
+    ({ vender: pintar, pedidos: pintarPedidos, armar, inventario, porcobrar: pintarPorCobrar, ventas: pintarVentas, control: () => sub(actual) })[vista]();
   }
 
   const ins = i => D.insumos.find(x => x.id === i);
@@ -301,7 +306,7 @@
     const lineas = venta.map(l => l.tipo === 'producto' ? { tipo: 'producto', id: l.id, op: l.op, cant: l.cant }
       : l.tipo === 'libre' ? { tipo: 'libre', nombre: l.nombre, precio: l.precio, cant: l.cant }
       : l.tipo === 'ramo' ? { tipo: 'ramo', insumos: l.receta, cant: l.cant }
-      : { tipo: l.tipo, id: l.id });
+      : { tipo: l.tipo, id: l.id, monto: l.monto });
     try {
       const r = await api('/caja/venta', { method: 'POST', body: {
         lineas, descuento, nota, metodo: pago.metodo, recibido: pago.metodo === 'efectivo' ? pago.recibido : undefined,
@@ -373,16 +378,198 @@
       const d = document.createElement('div'); d.className = 'tarjeta-cobro';
       d.innerHTML = `<div><div class="t">${esc(p.folio)} · ${esc(p.nombre)}</div><div class="d">${esc(p.detalle)}</div></div><div class="m">${din(p.monto)}</div>
         <div class="b"><button class="ya" type="button">Ya estaba pagado</button><button class="cob" type="button" ${enVenta ? 'disabled' : ''}>${enVenta ? 'En la venta' : esc(p.accion)}</button></div>`;
-      d.querySelector('.cob').onclick = () => {
-        venta.push({ k: p.tipo + p.id, tipo: p.tipo, id: p.id, nombre: `${p.folio} · ${p.accion.replace('Cobrar ', '')}`, detalle: p.nombre, precio: p.monto, cant: 1, fijo: true });
-        irA('vender');
-      };
+      d.querySelector('.cob').onclick = () => cobrarPendiente(p);
       d.querySelector('.ya').onclick = async () => {
         if (!confirm(`¿${p.folio} de ${p.nombre} ya se pagó por fuera (por ejemplo, transferencia)? Se quita de la lista sin registrar venta.`)) return;
         if (await accion('/caja/porcobrar/pagado', { tipo: p.tipo, id: p.id })) aviso('Marcado como pagado');
       };
       c.append(d);
     });
+  }
+
+  // ================= PEDIDOS =================
+  const fechaBonita = f => new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+  const hora12 = h => { if (!/^\d{2}:\d{2}$/.test(h || '')) return h || ''; const [a, b] = h.split(':').map(Number); return `${a % 12 || 12}:${String(b).padStart(2, '0')} ${a < 12 ? 'am' : 'pm'}`; };
+  const ESTADO_TXT = { recibido: 'Nuevo', confirmado: 'Confirmado', preparando: 'Preparando', en_camino: 'En camino', listo: 'Listo para recoger', entregado: 'Entregado', cancelado: 'Cancelado', pendiente: 'Falta anticipo', apartado: 'Apartado', preparado: 'Listo' };
+  // Siguiente paso de cada pedido, con el texto del botón
+  function siguiente(x) {
+    const recoge = !x.entrega || x.entrega.tipo !== 'zona';
+    if (x.tipo === 'apartado') return { pendiente: ['preparado', 'Ya está listo'], apartado: ['preparado', 'Ya está listo'], preparado: ['entregado', 'Entregado'] }[x.estado];
+    return { recibido: ['confirmado', 'Confirmar'], confirmado: ['preparando', 'Empezar a preparar'], preparando: recoge ? ['listo', 'Ya está listo'] : ['en_camino', 'Salió a entregar'],
+      listo: ['entregado', 'Entregado'], en_camino: ['entregado', 'Entregado'] }[x.estado];
+  }
+  function cobroDe(x) {
+    return D.porCobrar.find(p => p.id === x.id && (x.tipo === 'pedido' ? p.tipo === 'pedido' : p.tipo !== 'pedido'));
+  }
+  function cobrarPendiente(p, monto) {
+    venta = venta.filter(l => !(l.id === p.id && l.tipo === p.tipo));
+    const parcial = monto != null && monto < p.monto;
+    venta.push({ k: p.tipo + p.id, tipo: p.tipo, id: p.id, nombre: `${p.folio} · ${parcial ? 'Anticipo' : p.accion.replace('Cobrar ', '')}`, detalle: p.nombre, precio: parcial ? monto : p.monto, monto: parcial ? monto : undefined, cant: 1, fijo: true });
+    irA('vender');
+  }
+  function pintarPedidos() {
+    const c = $('#listaPedidos'); c.innerHTML = '';
+    if (!D.pedidos.length) { c.innerHTML = '<div class="vacio"><b>No hay pedidos pendientes</b>Aquí aparecen los pedidos de la tienda en línea, las fechas agendadas y los que agendes con el botón de arriba.</div>'; return; }
+    const hoy = hoyMx(), manana = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+    const grupos = new Map();
+    D.pedidos.forEach(x => {
+      const abierto = !['entregado', 'cancelado'].includes(x.estado);
+      const g = !x.fecha ? 'Sin fecha' : x.fecha < hoy && abierto ? 'Atrasados' : x.fecha === hoy ? 'Hoy' : x.fecha === manana ? 'Mañana' : fechaBonita(x.fecha);
+      if (!grupos.has(g)) grupos.set(g, []);
+      grupos.get(g).push(x);
+    });
+    const orden = [...grupos.keys()].sort((a, b) => (a === 'Atrasados' ? -1 : b === 'Atrasados' ? 1 : a === 'Sin fecha' ? 1 : b === 'Sin fecha' ? -1 : 0));
+    orden.forEach(g => {
+      c.insertAdjacentHTML('beforeend', `<h4 class="grupo ${g === 'Atrasados' ? 'malo' : ''}">${esc(g[0].toUpperCase() + g.slice(1))}</h4>`);
+      const cerradoP = x => ['entregado', 'cancelado'].includes(x.estado);
+      grupos.get(g).sort((m, n) => cerradoP(m) - cerradoP(n)).forEach(x => {
+        const sig = siguiente(x), p = cobroDe(x), cerrado = ['entregado', 'cancelado'].includes(x.estado);
+        const recoge = !x.entrega || x.entrega.tipo !== 'zona';
+        const a = document.createElement('article');
+        a.className = 'ped' + (cerrado ? ' ped--cerrado' : '') + (x.estado === 'recibido' ? ' ped--nuevo' : '');
+        a.innerHTML = `<div class="ped-hora">${x.hora ? esc(hora12(x.hora)) : '—'}${g !== 'Hoy' && g !== 'Mañana' && x.fecha ? `<small>${esc(new Date(x.fecha + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))}</small>` : ''}</div>
+          <div class="ped-cuerpo">
+            <div class="ped-tit"><b>${esc(x.nombre)}</b><span class="chip-origen">${esc(x.origen)}</span><span class="ped-folio">${esc(x.folio)}</span></div>
+            <div class="ped-det">${esc(x.detalle)}</div>
+            ${x.receta.length ? `<div class="ped-receta">Lleva aprox.: ${x.receta.map(r => `${num(r.c)} ${esc(r.nombre.toLowerCase())}`).join(', ')}</div>` : ''}
+            <div class="ped-ent">${recoge ? 'Pasa al local' : `A domicilio${x.entrega.zona && x.entrega.zona !== 'A domicilio' ? ' (' + esc(x.entrega.zona) + ')' : ''}: ${esc(x.entrega.direccion)}`}</div>
+            ${x.tarjeta ? `<div class="ped-nota">Tarjeta: ${esc(x.tarjeta)}</div>` : ''}${x.notas ? `<div class="ped-nota">Notas: ${esc(x.notas)}</div>` : ''}
+            <div class="ped-contacto"><a href="https://wa.me/52${esc(x.telefono)}" target="_blank" rel="noopener">WhatsApp ${esc(x.telefono.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3'))}</a><a href="tel:${esc(x.telefono)}">Llamar</a></div>
+          </div>
+          <div class="ped-lado">
+            <span class="ped-estado e-${esc(x.estado)}">${esc(ESTADO_TXT[x.estado] || x.estado)}</span>
+            ${x.total == null ? '<span class="ped-pago">Precio a cotizar</span>' : p ? `<span class="ped-pago falta">Falta ${din(p.monto)}</span>` : x.total > 0 ? '<span class="ped-pago ok">Pagado</span>' : ''}
+            ${sig ? `<button class="ped-sig" data-e="${sig[0]}">${sig[1]}</button>` : ''}
+            ${p ? `<button class="ped-cob">Cobrar ${din(p.monto)}</button>` : ''}
+            ${p && p.tipo === 'pedido' && !venta.some(l => l.id === p.id) ? '<button class="ped-ant">Cobrar anticipo</button>' : ''}
+            ${D.dueno && !cerrado ? '<button class="ped-cancelar">Cancelar pedido</button>' : ''}
+          </div>`;
+        const cambiar = async estado => { if (await accion(`/caja/pedidos/${x.tipo}/${x.id}`, { estado }, 'PUT')) aviso(`${x.folio}: ${ESTADO_TXT[estado]}`); };
+        if (sig) a.querySelector('.ped-sig').onclick = () => cambiar(sig[0]);
+        if (p) a.querySelector('.ped-cob').onclick = () => cobrarPendiente(p);
+        if (a.querySelector('.ped-ant')) a.querySelector('.ped-ant').onclick = () => teclado(`Anticipo de ${esc(x.folio)}`, m => {
+          if (m > p.monto) return avisoError(`El anticipo no puede ser mayor a ${din(p.monto)}.`);
+          cobrarPendiente(p, m);
+        });
+        if (a.querySelector('.ped-cancelar')) a.querySelector('.ped-cancelar').onclick = () => { if (confirm(`¿Cancelar el pedido ${x.folio} de ${x.nombre}?`)) cambiar('cancelado'); };
+        c.append(a);
+      });
+    });
+  }
+
+  // Reparte el presupuesto entre las flores elegidas (igual que Armar ramo)
+  function repartir(presupuesto, ids) {
+    const env = D.insumos.filter(x => !esFlor(x) && x.base > 0 && x.venta);
+    let resto = presupuesto - env.reduce((a, x) => a + x.venta * x.base, 0);
+    const flores = ids.map(ins).filter(x => x && esFlor(x) && x.venta);
+    const cant = {}; flores.forEach(x => { cant[x.id] = 0; });
+    const esRelleno = x => x.tipo === 'Relleno y follaje';
+    const hayFlor = flores.some(x => !esRelleno(x));
+    const tope = () => Math.ceil(flores.filter(x => !esRelleno(x)).reduce((a, x) => a + cant[x.id], 0) / 3);
+    for (const fase of [1, 2]) {
+      let puso = true;
+      while (puso) {
+        puso = false;
+        for (const x of flores) {
+          if (fase === 1 && hayFlor && esRelleno(x) && cant[x.id] >= tope()) continue;
+          if (x.venta <= resto) { cant[x.id]++; resto -= x.venta; puso = true; }
+        }
+      }
+    }
+    return [...flores.filter(x => cant[x.id]).map(x => ({ c: cant[x.id], x })), ...env.map(x => ({ c: x.base, x }))];
+  }
+
+  $('#btnAgendar').onclick = agendar;
+  function agendar() {
+    const f = { presupuesto: 300, flores: [], entrega: 'recoger' };
+    const flores = D.insumos.filter(x => esFlor(x) && x.venta);
+    const zonas = D.envios.zonas;
+    abrir(`<h3>Agendar pedido${cerrarX}</h3>
+      <form class="form-pedido" id="formPedido" novalidate>
+        <div class="fila2"><label>Nombre<input id="pNom" maxlength="80" autocomplete="off" required></label>
+        <label>Celular<input id="pTel" type="tel" inputmode="numeric" maxlength="14" placeholder="10 dígitos" required></label></div>
+        <div class="fila2"><label>Día<input id="pFecha" type="date" min="${hoyMx()}" value="${hoyMx()}" required></label>
+        <label>Hora en que pasa o se entrega<input id="pHora" type="time" required></label></div>
+        <div class="etq">Entrega</div>
+        <div class="motivos" id="pEntrega"><button type="button" data-t="recoger" aria-pressed="true">Pasa al local</button><button type="button" data-t="domicilio" aria-pressed="false">A domicilio</button></div>
+        <div id="pDomicilio" hidden>
+          ${zonas.length ? `<label>Zona<select id="pZona"><option value="">Elige la zona...</option>${zonas.map(z => `<option value="${esc(z.id)}">${esc(z.nombre)} (${pesos(z.costo)})</option>`).join('')}</select></label>` : ''}
+          <label>Dirección<textarea id="pDir" rows="2" maxlength="300" placeholder="Calle, número, colonia y referencias"></textarea></label>
+        </div>
+        <div class="etq">Presupuesto</div>
+        <div class="rapidos presupuestos" id="pPres">${PRESUPUESTOS.map(v => `<button type="button" data-p="${v}" aria-pressed="${v === 300}">${pesos(v)}</button>`).join('')}<button type="button" data-p="otro" aria-pressed="false">Otro</button></div>
+        <input class="campo" id="pOtro" type="number" inputmode="numeric" min="50" placeholder="Cantidad" hidden>
+        <div class="etq">Flores</div>
+        ${flores.length ? `<div class="flores-sel" id="pFlores">${flores.map(x => `<button type="button" data-f="${x.id}" aria-pressed="false"><b>${esc(x.nombre)}</b><small>${x.stock > 0 ? 'Hay ' + num(x.stock) : 'Sin existencia'}</small></button>`).join('')}</div>` : ''}
+        <label>${flores.length ? 'Otras flores o indicaciones (opcional)' : 'Flores que lleva'}<input id="pOtras" maxlength="200" placeholder="Ej. tonos pastel, con girasoles"></label>
+        <p class="calc" id="pSugerencia"></p>
+        <div class="fila2"><label>Mensaje de la tarjeta (opcional)<input id="pTarjeta" maxlength="300"></label>
+        <label>Notas (opcional)<input id="pNotas" maxlength="500"></label></div>
+        <div class="resumen-receta" id="pTotal"></div>
+        <p class="error" id="pError" role="alert"></p>
+        <button class="confirmar" type="submit">Agendar pedido</button>
+      </form>`);
+    const costoEnvio = () => f.entrega === 'domicilio' && $('#pZona') ? ((zonas.find(z => z.id === $('#pZona').value) || {}).costo || 0) : 0;
+    const act = () => {
+      const r = f.flores.length ? repartir(f.presupuesto, f.flores) : [];
+      $('#pSugerencia').textContent = r.some(y => esFlor(y.x)) ? 'Lleva aprox.: ' + r.map(y => `${num(y.c)} ${y.x.nombre.toLowerCase()}`).join(', ') : '';
+      const env = costoEnvio();
+      $('#pTotal').innerHTML = `<span>Ramo <b>${pesos(f.presupuesto)}</b></span>${env ? `<span>Envío <b>${pesos(env)}</b></span>` : ''}<span>Total <b>${pesos(f.presupuesto + env)}</b></span>`;
+    };
+    $$('#pEntrega button').forEach(b => b.onclick = () => {
+      f.entrega = b.dataset.t;
+      $$('#pEntrega button').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+      $('#pDomicilio').hidden = f.entrega !== 'domicilio'; act();
+    });
+    if ($('#pZona')) $('#pZona').onchange = act;
+    $$('#pPres button').forEach(b => b.onclick = () => {
+      $$('#pPres button').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+      if (b.dataset.p === 'otro') { $('#pOtro').hidden = false; $('#pOtro').focus(); }
+      else { $('#pOtro').hidden = true; f.presupuesto = Number(b.dataset.p); act(); }
+    });
+    $('#pOtro').oninput = e => { f.presupuesto = Number(e.target.value) || 0; act(); };
+    $$('#pFlores button').forEach(b => b.onclick = () => {
+      const id = b.dataset.f;
+      f.flores = f.flores.includes(id) ? f.flores.filter(v => v !== id) : [...f.flores, id];
+      b.setAttribute('aria-pressed', String(f.flores.includes(id))); act();
+    });
+    act();
+    $('#formPedido').addEventListener('submit', async e => {
+      e.preventDefault();
+      const boton = $('#formPedido button[type=submit]'); boton.disabled = true; $('#pError').textContent = '';
+      try {
+        const r = await api('/caja/pedido', { method: 'POST', body: {
+          nombre: $('#pNom').value.trim(), telefono: $('#pTel').value, fecha: $('#pFecha').value, hora: $('#pHora').value,
+          entrega: f.entrega, zona: $('#pZona') ? $('#pZona').value : '', direccion: $('#pDir').value.trim(),
+          presupuesto: f.presupuesto, flores: f.flores, otras: $('#pOtras').value.trim(), tarjeta: $('#pTarjeta').value.trim(), notas: $('#pNotas').value.trim()
+        } });
+        D = r.datos; refrescar();
+        pedidoAgendado(r.pedido);
+      } catch (err) { $('#pError').textContent = err.message; boton.disabled = false; }
+    });
+  }
+  function pedidoAgendado(x) {
+    const p = D.porCobrar.find(c => c.tipo === 'pedido' && c.id === x.id);
+    const recoge = x.entrega.tipo !== 'zona';
+    abrir(`<div class="listo"><div class="ok">&#10003;</div><h4>Pedido agendado</h4>
+      <p>${esc(x.folio)} · ${esc(x.nombre)}<br>${esc(fechaBonita(x.fecha))} a las ${esc(hora12(x.hora))} · ${recoge ? 'pasa al local' : 'a domicilio'}<br>Total ${din(x.total)}</p>
+      <div class="acciones">
+        ${p ? `<button class="acc principal" id="aTodo">Cobrar todo ${din(p.monto)}</button><button class="acc" id="aAnt">Cobrar anticipo</button>` : ''}
+        <button class="acc" id="aWa">Enviar confirmación por WhatsApp</button>
+        <button class="acc" data-cerrar>Cobrar después</button>
+      </div></div>`);
+    if (p) {
+      $('#aTodo').onclick = () => { cerrar(); cobrarPendiente(p); };
+      $('#aAnt').onclick = () => teclado(`Anticipo de ${esc(x.folio)}`, m => {
+        if (m > p.monto) return avisoError(`El anticipo no puede ser mayor a ${din(p.monto)}.`);
+        cobrarPendiente(p, m);
+      });
+    }
+    $('#aWa').onclick = () => {
+      const texto = `Hola ${x.nombre.split(' ')[0]}, tu pedido ${x.folio} en De Raíz Florería quedó agendado para el ${fechaBonita(x.fecha)} a las ${hora12(x.hora)}. ` +
+        (recoge ? 'Puedes pasar por él al local.' : `Lo llevamos a: ${x.entrega.direccion}.`) + ` Total: ${din(x.total)}. Puedes ver cómo va aquí: ${location.origin}/seguimiento/${x.codigo}`;
+      window.open('https://wa.me/52' + x.telefono + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+    };
   }
 
   // ================= VENTAS =================
@@ -392,9 +579,21 @@
   async function cargarDia(dia) {
     try { ventasDia = await api('/caja/ventas/' + dia); pintarVentas(); } catch (e) { avisoError(e.message); }
   }
+  $('#btnCorte').onclick = () => {
+    const dia = diaElegido || hoyMx();
+    const lista = (diaElegido && ventasDia ? ventasDia : D.ventas);
+    const validas = lista.filter(v => !v.cancelada), canceladas = lista.length - validas.length;
+    const suma = m => validas.filter(v => !m || v.metodo === m).reduce((a, v) => a + v.total, 0);
+    const papel = `<div class="ticket-papel" id="papel"><div class="c"><b>DE RAÍZ FLORERÍA</b><br>CORTE DE CAJA<br>${esc(new Date(dia + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}<br>Impreso: ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</div><hr>
+      <div class="r"><span>Ventas</span><span>${validas.length}</span></div>${canceladas ? `<div class="r"><span>Canceladas</span><span>${canceladas}</span></div>` : ''}<hr>
+      <div class="r"><span>Efectivo</span><span>${din(suma('efectivo'))}</span></div><div class="r"><span>Tarjeta</span><span>${din(suma('tarjeta'))}</span></div><div class="r"><span>Transferencia</span><span>${din(suma('transferencia'))}</span></div><hr>
+      <div class="r"><b>TOTAL</b><b>${din(suma())}</b></div><hr>
+      ${validas.map(v => `<div class="r"><span>${esc(v.folio)} ${new Date(v.t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} ${esc(v.metodo)}</span><span>${din(v.total)}</span></div>`).join('')}</div>`;
+    abrir(`<h3>Corte de caja${cerrarX}</h3>${papel}<button class="confirmar" id="imprimirCorte">Imprimir</button>`);
+    $('#imprimirCorte').onclick = () => { $('#impresion').innerHTML = $('#papel').outerHTML; $('#impresion').hidden = false; window.print(); $('#impresion').hidden = true; };
+  };
   function pintarVentas() {
-    $('#diaVentas').hidden = !D.dueno;
-    if (!D.dueno) { diaElegido = ''; ventasDia = null; }
+    if (!D.dueno) return irA('vender');
     const dia = diaElegido || hoyMx();
     if (!$('#diaVentas').value) $('#diaVentas').value = dia;
     $('#diaVentas').max = hoyMx();

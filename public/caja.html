@@ -16,10 +16,11 @@
   <button id="logo" class="logo-btn" aria-label="De Raíz"><img src="/img/logo-claro.png" alt="De Raíz"></button>
   <nav class="pestanas" id="pestanas" hidden>
     <button data-v="vender" aria-current="true">Vender</button>
+    <button data-v="pedidos">Pedidos <span class="num" hidden></span></button>
     <button data-v="armar">Armar ramo</button>
     <button data-v="inventario">Inventario</button>
     <button data-v="porcobrar">Por cobrar <span class="num" hidden></span></button>
-    <button data-v="ventas">Ventas de hoy</button>
+    <button data-v="ventas" hidden>Ventas y corte</button>
     <button data-v="control" class="pest-dueno" hidden>Precios y costos</button>
   </nav>
   <button class="cerrar-caja" id="cerrarCaja" hidden>Cerrar caja</button>
@@ -62,6 +63,13 @@
   <button class="barra-ticket" id="barraTicket"><span id="barraCant">Ver venta</span><span id="barraTotal"></span></button>
 </section>
 
+<!-- PEDIDOS -->
+<section class="panel ancho" id="v-pedidos" hidden>
+  <div class="control-cab"><h2>Pedidos</h2><button class="boton-agendar" id="btnAgendar">+ Agendar pedido</button></div>
+  <p class="sub">Los de la tienda en línea, las fechas agendadas y los que agendas aquí, ordenados por día y hora.</p>
+  <div id="listaPedidos"></div>
+</section>
+
 <!-- ARMAR RAMO -->
 <section class="panel ancho" id="v-armar" hidden>
   <h2>Armar ramo</h2>
@@ -84,7 +92,7 @@
 
 <!-- VENTAS -->
 <section class="panel" id="v-ventas" hidden>
-  <div class="control-cab"><h2>Ventas</h2><input type="date" class="campo-fecha" id="diaVentas" hidden></div>
+  <div class="control-cab"><h2>Ventas y corte</h2><div class="cab-acciones"><input type="date" class="campo-fecha" id="diaVentas"><button class="acc" id="btnCorte">Imprimir corte</button></div></div>
   <p class="sub" id="fechaVentas"></p>
   <div class="cajas" id="cajas"></div>
   <div class="tabla-ventas" id="tablaVentas"></div>
