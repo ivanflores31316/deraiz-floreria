@@ -22,23 +22,20 @@
     <button data-v="ventas">Ventas de hoy</button>
     <button data-v="control" class="pest-dueno" hidden>Precios y costos</button>
   </nav>
-  <span class="modo" id="modo" hidden>Modo dueño <button id="salirDueno">Salir</button></span>
   <button class="cerrar-caja" id="cerrarCaja" hidden>Cerrar caja</button>
 </header>
 
 <!-- ENTRAR -->
 <section class="entrar" id="v-entrar" hidden>
   <div class="entrar-caja">
-    <h1>Caja</h1>
+    <h1 id="tituloEntrar">Caja</h1>
     <form id="formEntrar">
-      <label class="etq" for="claveCaja">Clave de florista</label>
+      <label class="etq" for="claveCaja" id="etqClave">Clave de florista</label>
       <input class="campo" id="claveCaja" type="password" autocomplete="current-password" placeholder="Escribe tu clave" required>
-      <button class="confirmar" type="submit">Entrar como florista</button>
+      <button class="confirmar" type="submit" id="botonEntrar">Entrar como florista</button>
     </form>
     <p class="nota-entrar" id="entrarTexto" hidden></p>
     <p class="error" id="errorEntrar" role="alert"></p>
-    <div class="separador"><span>o</span></div>
-    <button class="acc" id="soyDueno">Entrar como dueño</button>
   </div>
 </section>
 

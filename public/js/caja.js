@@ -13,26 +13,25 @@
   const esFlor = x => x.tipo === 'Flor' || x.tipo === 'Relleno y follaje';
   const cerrarX = '<button type="button" data-cerrar aria-label="Cerrar">&times;</button>';
 
-  let tokenCaja = '';
-  try { tokenCaja = localStorage.getItem('deraiz-caja') || ''; } catch {}
-  let tokenDueno = ''; // solo en memoria: al recargar la página se sale del modo dueño
+  // Esta misma página sirve para la caja (/caja, floristas) y para el control del dueño (/control)
+  const DUENO = location.pathname.replace(/\/+$/, '') === '/control';
+  const CLAVE_TOKEN = DUENO ? 'deraiz-token' : 'deraiz-caja';
+  let token = '';
+  try { token = localStorage.getItem(CLAVE_TOKEN) || ''; } catch {}
   let D = null; // datos del servidor
-  let vista = 'vender';
+  let vista = DUENO ? 'inventario' : 'vender';
+  const olvidarSesion = () => { token = ''; try { localStorage.removeItem(CLAVE_TOKEN); } catch {} };
 
   // ---------- Servidor ----------
   async function api(ruta, opciones = {}) {
-    const t = tokenDueno || tokenCaja;
     const r = await fetch('/api' + ruta, {
       method: opciones.method || 'GET',
-      headers: Object.assign({ 'Content-Type': 'application/json' }, t ? { Authorization: 'Bearer ' + t } : {}),
+      headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
       body: opciones.body ? JSON.stringify(opciones.body) : undefined
     });
     let datos = {};
     try { datos = await r.json(); } catch {}
-    if (r.status === 401 && !ruta.endsWith('/entrar') && ruta !== '/login') {
-      if (tokenDueno) { tokenDueno = ''; ponerModo(false); }
-      else { tokenCaja = ''; try { localStorage.removeItem('deraiz-caja'); } catch {} mostrarEntrar(); }
-    }
+    if (r.status === 401 && !ruta.endsWith('/entrar') && ruta !== '/login') { olvidarSesion(); mostrarEntrar(); }
     if (!r.ok) { const e = new Error(datos.error || 'No se pudo completar. Revisa tu conexión.'); e.status = r.status; e.datos = datos; throw e; }
     return datos;
   }
@@ -56,12 +55,23 @@
   $('#velo').addEventListener('click', e => { if (e.target.id === 'velo' || e.target.closest('[data-cerrar]')) cerrar(); });
 
   // ---------- Entrar ----------
+  if (DUENO) {
+    document.title = 'Control · De Raíz Florería';
+    document.body.classList.add('modo-dueno');
+    $('#tituloEntrar').textContent = 'Control';
+    $('#etqClave').textContent = 'Contraseña de administrador';
+    $('#claveCaja').placeholder = 'Tu contraseña';
+    $('#botonEntrar').textContent = 'Entrar';
+    $('#cerrarCaja').textContent = 'Cerrar sesión';
+    $('[data-v="control"]').hidden = false;
+  }
   function mostrarEntrar() {
     D = null;
     $$('body > section').forEach(s => { s.hidden = s.id !== 'v-entrar'; });
     $('#pestanas').hidden = true; $('#cerrarCaja').hidden = true;
+    if (DUENO) return;
     api('/caja/estado').then(e => {
-      $('#entrarTexto').textContent = 'Todavía no hay clave de florista. El dueño entra primero y la crea en «Clave de florista».';
+      $('#entrarTexto').textContent = 'Todavía no hay clave de florista. El dueño la tiene que crear.';
       $('#entrarTexto').hidden = e.claveCreada;
       $$('#formEntrar input, #formEntrar button').forEach(x => { x.disabled = !e.claveCreada; });
     }).catch(() => {});
@@ -70,59 +80,29 @@
     e.preventDefault();
     $('#errorEntrar').textContent = '';
     try {
-      const r = await api('/caja/entrar', { method: 'POST', body: { clave: $('#claveCaja').value } });
-      tokenCaja = r.token; try { localStorage.setItem('deraiz-caja', tokenCaja); } catch {}
+      const r = DUENO ? await api('/login', { method: 'POST', body: { password: $('#claveCaja').value } })
+        : await api('/caja/entrar', { method: 'POST', body: { clave: $('#claveCaja').value } });
+      token = r.token; try { localStorage.setItem(CLAVE_TOKEN, token); } catch {}
       $('#claveCaja').value = '';
       await cargar();
     } catch (err) { $('#errorEntrar').textContent = err.message; }
   });
-  $('#soyDueno').onclick = pedirDueno;
   $('#cerrarCaja').onclick = () => {
-    if (!confirm('¿Cerrar la caja en este aparato? Para volver a entrar se necesita la clave de florista.')) return;
-    tokenCaja = ''; tokenDueno = ''; try { localStorage.removeItem('deraiz-caja'); } catch {}
-    document.body.classList.remove('modo-dueno'); $('#modo').hidden = true;
+    if (!confirm(DUENO ? '¿Cerrar sesión en este aparato?' : '¿Cerrar la caja en este aparato? Para volver a entrar se necesita la clave de florista.')) return;
+    olvidarSesion();
     mostrarEntrar();
   };
 
   async function cargar() {
     try { D = await api('/caja/datos'); }
     catch (e) { if (e.status !== 401) avisoError(e.message); return; }
+    // En la caja nunca se muestra lo del dueño
+    if (!DUENO && D.dueno) { olvidarSesion(); return mostrarEntrar(); }
     $('#v-entrar').hidden = true;
-    $('#pestanas').hidden = false; $('#cerrarCaja').hidden = !tokenCaja;
-    $('[data-v="control"]').hidden = !D.dueno;
-    irA(vista === 'control' && !D.dueno ? 'vender' : vista);
+    $('#pestanas').hidden = false; $('#cerrarCaja').hidden = false;
+    if (DUENO && !D.claveCreada) { actual = 'ajustes'; return irA('control'); }
+    irA(vista);
   }
-
-  // ---------- Modo dueño (secreto: 3 toques al logo) ----------
-  let toques = 0, reloj;
-  $('#logo').onclick = () => {
-    toques++; clearTimeout(reloj); reloj = setTimeout(() => { toques = 0; }, 900);
-    if (toques < 3) return;
-    toques = 0;
-    if (!tokenDueno) pedirDueno();
-  };
-  function pedirDueno() {
-    abrir(`<h3>Modo dueño${cerrarX}</h3>
-      <form id="formDueno"><input class="campo" id="claveDueno" type="password" autocomplete="current-password" placeholder="Contraseña del administrador" required>
-      <p class="error" id="errorDueno" role="alert"></p>
-      <button class="confirmar" type="submit">Entrar</button></form>`);
-    $('#claveDueno').focus();
-    $('#formDueno').addEventListener('submit', async e => {
-      e.preventDefault();
-      try {
-        const r = await api('/login', { method: 'POST', body: { password: $('#claveDueno').value } });
-        tokenDueno = r.token; cerrar(); ponerModo(true);
-        await cargar();
-        if (!D.claveCreada) { irA('control'); sub('ajustes'); } else irA('control');
-      } catch (err) { $('#errorDueno').textContent = err.message; }
-    });
-  }
-  function ponerModo(d) {
-    document.body.classList.toggle('modo-dueno', d);
-    $('#modo').hidden = !d;
-    if (!d) { tokenDueno = ''; if (tokenCaja) { if (vista === 'control') vista = 'vender'; cargar(); } else mostrarEntrar(); }
-  }
-  $('#salirDueno').onclick = () => ponerModo(false);
 
   // ---------- Pestañas ----------
   $('#pestanas').onclick = e => { const b = e.target.closest('button'); if (b) irA(b.dataset.v); };
@@ -839,7 +819,7 @@
     cuerpo().innerHTML = `<div class="bloque"><h4 class="grupo">Clave de florista</h4>
       <p class="sub">${D.claveCreada ? 'Ya hay una clave. Si la cambias, la caja se cierra en los aparatos de las floristas y entran con la nueva.' : 'Crea la clave con la que tus floristas entrarán a la caja con «Entrar como florista». No les des tu contraseña de administrador.'}</p>
       <form id="formClave" class="cliente-fila" style="max-width:480px"><input id="nuevaClave" type="text" autocomplete="off" minlength="4" maxlength="40" placeholder="Clave nueva (mínimo 4)" required><button type="submit">${D.claveCreada ? 'Cambiar' : 'Crear'}</button></form>
-      <p class="sub" style="margin-top:1.2rem">La caja está en <b>${esc(location.origin)}/caja</b>. Tú entras con «Entrar como dueño», o si la caja ya está abierta como florista, tocando 3 veces el logo, con tu contraseña de administrador.</p></div>`;
+      <p class="sub" style="margin-top:1.2rem">La caja está en <b>${esc(location.origin)}/caja</b>. Tú usas esta otra página, <b>${esc(location.origin)}/control</b>, con tu contraseña de administrador.</p></div>`;
     $('#formClave').addEventListener('submit', async e => {
       e.preventDefault();
       if (await accion('/caja/clave', { clave: $('#nuevaClave').value }, 'PUT')) {
@@ -851,5 +831,5 @@
   }
 
   // ---------- Inicio ----------
-  if (tokenCaja) cargar(); else mostrarEntrar();
+  if (token) cargar(); else mostrarEntrar();
 })();

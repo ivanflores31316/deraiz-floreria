@@ -1441,14 +1441,14 @@ async function serveFoto(res, url) {
 // Direcciones amigables de las páginas
 const PAGINAS = {
   '/': '/index.html', '/admin': '/admin.html', '/tarjeta': '/tarjeta.html',
-  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html', '/seguimiento': '/seguimiento.html', '/personalizado': '/personalizado.html', '/caja': '/caja.html'
+  '/privacidad': '/legal.html', '/terminos': '/legal.html', '/agendar': '/agendar.html', '/seguimiento': '/seguimiento.html', '/personalizado': '/personalizado.html', '/caja': '/caja.html', '/control': '/caja.html'
 };
 
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname).replace(/\/+$/, '') || '/';
   if (p === '/robots.txt') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /caja\nDisallow: /api/\nSitemap: ${origen(req)}/sitemap.xml\n`);
+    return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /caja\nDisallow: /control\nDisallow: /api/\nSitemap: ${origen(req)}/sitemap.xml\n`);
   }
   if (p === '/sitemap.xml') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
@@ -1462,7 +1462,7 @@ function serveStatic(req, res, url) {
       res.end(html.replace(/<!--META-->[\s\S]*?<!--\/META-->/, metaInicio(req)));
     });
   }
-  if (['/admin.html', '/admin', '/caja', '/caja.html'].includes(p)) res.setHeader('X-Robots-Tag', 'noindex');
+  if (['/admin.html', '/admin', '/caja', '/caja.html', '/control'].includes(p)) res.setHeader('X-Robots-Tag', 'noindex');
   if (/^\/seguimiento\/[\w-]+$/.test(p)) p = '/seguimiento';
   p = PAGINAS[p] || p;
   const file = path.normalize(path.join(PUBLIC, p));
