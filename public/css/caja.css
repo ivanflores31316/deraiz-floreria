@@ -330,3 +330,10 @@ button.venta { width: 100%; text-align: left; }
   .tarjeta-cobro .b button { flex: 1; }
   .entrar { min-height: calc(100dvh - 100px); }
 }
+
+.entrar-caja form { text-align: left; }
+.entrar-caja .etq { display: block; }
+.nota-entrar { background: #fff7e6; color: #7a5a1c !important; border-radius: 10px; padding: .6rem .8rem; font-size: .9rem; }
+.separador { display: flex; align-items: center; gap: .8rem; color: var(--gris); margin: .4rem 0 .2rem; }
+.separador::before, .separador::after { content: ''; flex: 1; border-top: 1px solid var(--linea); }
+.confirmar:disabled { cursor: default; }

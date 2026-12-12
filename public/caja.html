@@ -30,13 +30,15 @@
 <section class="entrar" id="v-entrar" hidden>
   <div class="entrar-caja">
     <h1>Caja</h1>
-    <p id="entrarTexto">Escribe la clave de la caja.</p>
     <form id="formEntrar">
-      <input class="campo" id="claveCaja" type="password" autocomplete="current-password" placeholder="Clave de la caja" required>
-      <button class="confirmar" type="submit">Entrar</button>
+      <label class="etq" for="claveCaja">Clave de florista</label>
+      <input class="campo" id="claveCaja" type="password" autocomplete="current-password" placeholder="Escribe tu clave" required>
+      <button class="confirmar" type="submit">Entrar como florista</button>
     </form>
+    <p class="nota-entrar" id="entrarTexto" hidden></p>
     <p class="error" id="errorEntrar" role="alert"></p>
-    <button class="acc" id="soyDueno" hidden>Soy el dueño</button>
+    <div class="separador"><span>o</span></div>
+    <button class="acc" id="soyDueno">Entrar como dueño</button>
   </div>
 </section>
 
@@ -98,7 +100,7 @@
     <button data-s="precios" aria-current="true">Precios</button>
     <button data-s="recetas">Recetas del catálogo</button>
     <button data-s="movimientos">Movimientos</button>
-    <button data-s="ajustes">Clave de la caja</button>
+    <button data-s="ajustes">Clave de florista</button>
   </nav>
   <div id="controlCuerpo"></div>
 </section>

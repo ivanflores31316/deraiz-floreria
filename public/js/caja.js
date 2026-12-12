@@ -61,9 +61,9 @@
     $$('body > section').forEach(s => { s.hidden = s.id !== 'v-entrar'; });
     $('#pestanas').hidden = true; $('#cerrarCaja').hidden = true;
     api('/caja/estado').then(e => {
-      $('#entrarTexto').textContent = e.claveCreada ? 'Escribe la clave de la caja.' : 'Todavía no hay clave de la caja. El dueño entra primero y la crea.';
-      $('#formEntrar').hidden = !e.claveCreada;
-      $('#soyDueno').hidden = e.claveCreada;
+      $('#entrarTexto').textContent = 'Todavía no hay clave de florista. El dueño entra primero y la crea en «Clave de florista».';
+      $('#entrarTexto').hidden = e.claveCreada;
+      $$('#formEntrar input, #formEntrar button').forEach(x => { x.disabled = !e.claveCreada; });
     }).catch(() => {});
   }
   $('#formEntrar').addEventListener('submit', async e => {
@@ -78,7 +78,7 @@
   });
   $('#soyDueno').onclick = pedirDueno;
   $('#cerrarCaja').onclick = () => {
-    if (!confirm('¿Cerrar la caja en este aparato? Para volver a entrar se necesita la clave.')) return;
+    if (!confirm('¿Cerrar la caja en este aparato? Para volver a entrar se necesita la clave de florista.')) return;
     tokenCaja = ''; tokenDueno = ''; try { localStorage.removeItem('deraiz-caja'); } catch {}
     document.body.classList.remove('modo-dueno'); $('#modo').hidden = true;
     mostrarEntrar();
@@ -836,10 +836,10 @@
   }
 
   function ajustes() {
-    cuerpo().innerHTML = `<div class="bloque"><h4 class="grupo">Clave de la caja</h4>
-      <p class="sub">${D.claveCreada ? 'Ya hay una clave. Si la cambias, la caja se cierra en los demás aparatos y la empleada entra con la nueva.' : 'Crea la clave con la que la empleada entrará a la caja. No le des tu contraseña de administrador.'}</p>
+    cuerpo().innerHTML = `<div class="bloque"><h4 class="grupo">Clave de florista</h4>
+      <p class="sub">${D.claveCreada ? 'Ya hay una clave. Si la cambias, la caja se cierra en los aparatos de las floristas y entran con la nueva.' : 'Crea la clave con la que tus floristas entrarán a la caja con «Entrar como florista». No les des tu contraseña de administrador.'}</p>
       <form id="formClave" class="cliente-fila" style="max-width:480px"><input id="nuevaClave" type="text" autocomplete="off" minlength="4" maxlength="40" placeholder="Clave nueva (mínimo 4)" required><button type="submit">${D.claveCreada ? 'Cambiar' : 'Crear'}</button></form>
-      <p class="sub" style="margin-top:1.2rem">La caja está en <b>${esc(location.origin)}/caja</b>. Tú entras como dueño tocando 3 veces el logo y escribiendo tu contraseña de administrador.</p></div>`;
+      <p class="sub" style="margin-top:1.2rem">La caja está en <b>${esc(location.origin)}/caja</b>. Tú entras con «Entrar como dueño», o si la caja ya está abierta como florista, tocando 3 veces el logo, con tu contraseña de administrador.</p></div>`;
     $('#formClave').addEventListener('submit', async e => {
       e.preventDefault();
       if (await accion('/caja/clave', { clave: $('#nuevaClave').value }, 'PUT')) {

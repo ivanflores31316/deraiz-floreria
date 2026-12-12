@@ -530,7 +530,7 @@ function rolCaja(req) {
 }
 function movCaja(rol, tipo, i, cant, nota, monto) {
   db.caja.movs.unshift({ t: Date.now(), tipo, i: i || '', nombre: i && insumo(i) ? insumo(i).nombre : '', unidad: i && insumo(i) ? insumo(i).unidad : '',
-    cant: cant || 0, nota: nota || '', monto: redondear(monto || 0), quien: rol === 'dueno' ? 'Dueño' : 'Empleada' });
+    cant: cant || 0, nota: nota || '', monto: redondear(monto || 0), quien: rol === 'dueno' ? 'Dueño' : 'Florista' });
   if (db.caja.movs.length > 3000) db.caja.movs.length = 3000;
 }
 // Precio y clave de receta de un producto del catálogo según su tamaño
@@ -585,7 +585,7 @@ async function apiCaja(req, res, route, m) {
   if (m === 'POST' && route === '/caja/entrar') {
     if (excedido(req, 'caja', 10, 15 * 60 * 1000)) return send(res, 429, { error: MUCHOS });
     const { clave } = await readBody(req);
-    if (!db.caja.clave) return send(res, 400, { error: 'El dueño todavía no crea la clave de la caja.' });
+    if (!db.caja.clave) return send(res, 400, { error: 'El dueño todavía no crea la clave de florista.' });
     if (!coincide(clave, db.caja.clave)) return send(res, 401, { error: 'Clave incorrecta.' });
     return send(res, 200, { token: tokenCaja() });
   }
@@ -697,7 +697,7 @@ async function apiCaja(req, res, route, m) {
     }
     const venta = {
       folio, t: Date.now(), dia: diaMx(), lineas, subtotal, descuento, total, metodo: b.metodo, recibido, cambio,
-      nota: str(b.nota, 200), cliente: cliente ? cliente.nombre : '', sello: !!sello, quien: dueno ? 'Dueño' : 'Empleada',
+      nota: str(b.nota, 200), cliente: cliente ? cliente.nombre : '', sello: !!sello, quien: dueno ? 'Dueño' : 'Florista',
       consumo, cobros: cobros.map(x => ({ tipo: x.tipo, id: x.id, monto: x.monto }))
     };
     db.caja.ventas.unshift(venta);
@@ -777,7 +777,7 @@ async function apiCaja(req, res, route, m) {
     const { clave } = await readBody(req);
     if (typeof clave !== 'string' || clave.length < 4 || clave.length > 40) return send(res, 400, { error: 'La clave debe tener al menos 4 caracteres.' });
     db.caja.clave = hashPassword(clave); // cierra la sesión de la caja en los demás aparatos
-    movCaja(rol, 'Clave de la caja', '', 0, db.caja.clave ? 'Se cambió la clave' : '');
+    movCaja(rol, 'Clave de florista', '', 0, 'Se creó o cambió la clave');
     return listo();
   }
 
