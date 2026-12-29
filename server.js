@@ -71,6 +71,8 @@ const DEFAULT_DB = {
   // Pedidos del carrito, con su seguimiento
   pedidos: [],
   folioPedido: 0,
+  // Mensajes que se abren con el código del ramo (carta, audio y canción)
+  mensajes: [],
   productos: [],
   galeria: [],
   clientes: [],
@@ -89,7 +91,7 @@ function normalizar(d) {
   d.lealtad = Object.assign({}, DEFAULT_DB.lealtad, d.lealtad);
   d.envios = Object.assign({}, DEFAULT_DB.envios, d.envios);
   if (!Array.isArray(d.envios.zonas)) d.envios.zonas = [];
-  for (const k of ['categorias', 'productos', 'galeria', 'clientes', 'ocasiones', 'extras', 'testimonios', 'apartados', 'pedidos']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['categorias', 'productos', 'galeria', 'clientes', 'ocasiones', 'extras', 'testimonios', 'apartados', 'pedidos', 'mensajes']) if (!Array.isArray(d[k])) d[k] = [];
   d.agenda = Object.assign({}, DEFAULT_DB.agenda, d.agenda);
   if (!Number.isFinite(d.folio)) d.folio = 0;
   if (!Number.isFinite(d.folioPedido)) d.folioPedido = 0;
@@ -139,6 +141,12 @@ function saveDb() {
 async function guardarFoto(nombre, buffer, tipo) {
   if (mongo) await mongo.fotos.insertOne({ _id: nombre, tipo, data: buffer, creado: new Date() });
   else fs.writeFileSync(path.join(UPLOADS, nombre), buffer);
+}
+async function borrarArchivo(nombre) {
+  try {
+    if (mongo) await mongo.fotos.deleteOne({ _id: nombre });
+    else fs.unlinkSync(path.join(UPLOADS, path.basename(nombre)));
+  } catch (e) { console.error('No se pudo borrar un archivo:', e.message); }
 }
 async function leerFoto(nombre) {
   if (mongo) {
@@ -338,6 +346,55 @@ function armarApartado(b) {
   };
 }
 // Datos personales de apartados y pedidos viejos: se borran a los 6 meses
+// ---- Mensajes con código ----
+// El código impreso o grabado nunca cambia; lo que se abre con él sí se puede editar.
+// De cada enlace se saca la canción exacta y la dirección de su reproductor oficial.
+function cancionDesde(v) {
+  let u;
+  try { u = new URL(str(v, 500)); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.port) return null;
+  const h = u.hostname, partes = u.pathname.split('/').filter(Boolean);
+  if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'].includes(h)) {
+    const id = h === 'youtu.be' ? partes[0] : partes[0] === 'watch' ? u.searchParams.get('v') : ['shorts', 'embed', 'live'].includes(partes[0]) ? partes[1] : '';
+    return /^[\w-]{11}$/.test(id || '') ? { url: 'https://www.youtube.com/watch?v=' + id, inserto: 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0', sitio: 'YouTube' } : null;
+  }
+  if (h === 'open.spotify.com') {
+    const k = partes.indexOf('track'), id = k >= 0 ? partes[k + 1] : '';
+    return /^[A-Za-z0-9]{22}$/.test(id || '') ? { url: 'https://open.spotify.com/track/' + id, inserto: 'https://open.spotify.com/embed/track/' + id, sitio: 'Spotify' } : null;
+  }
+  if (h === 'music.apple.com' && (partes[1] === 'song' || (partes[1] === 'album' && /^\d+$/.test(u.searchParams.get('i') || '')))) {
+    const cola = u.pathname + (partes[1] === 'album' ? '?i=' + u.searchParams.get('i') : '');
+    return { url: 'https://music.apple.com' + cola, inserto: 'https://embed.music.apple.com' + cola, sitio: 'Apple Music' };
+  }
+  return null;
+}
+const enlaceMusica = v => (cancionDesde(v) || { url: '' }).url;
+const audioMensaje = v => typeof v === 'string' && /^\/uploads\/msj-[\w-]+\.(mp3|m4a|wav)$/.test(v) ? v : '';
+function mensajeDesde(b) {
+  const c = b.cancion || {};
+  const datos = {
+    para: str(b.para, 60), de: str(b.de, 60), texto: str(b.texto, 1500), folio: str(b.folio, 20),
+    foto: fotosList([b.foto])[0] || '', audio: audioMensaje(b.audio),
+    cancion: { titulo: str(c.titulo, 100), artista: str(c.artista, 100), url: enlaceMusica(c.url) },
+    grabado: str(b.grabado, 40), grabadoFecha: str(b.grabadoFecha, 40), activo: b.activo !== false
+  };
+  let error = '';
+  if (!datos.para) error = 'Escribe para quién es el mensaje.';
+  else if (str(c.url, 500) && !datos.cancion.url) error = 'Pega el enlace de una sola canción de YouTube, Spotify o Apple Music (no de una búsqueda ni de una lista).';
+  else if (datos.cancion.url && !datos.cancion.titulo) error = 'Escribe el nombre de la canción.';
+  else if (datos.cancion.titulo && !datos.cancion.url) error = 'Falta el enlace de la canción.';
+  else if (!datos.texto && !datos.audio && !datos.cancion.url) error = 'Agrega una carta, un audio o una canción.';
+  return { datos, error };
+}
+// Reconoce el tipo de audio por sus primeros bytes, no por lo que diga el navegador
+function tipoAudio(b) {
+  if (b.length < 1000) return null;
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WAVE') return ['wav', 'audio/wav'];
+  if (b.toString('latin1', 4, 8) === 'ftyp') return ['m4a', 'audio/mp4'];
+  if (b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2)) return ['mp3', 'audio/mpeg'];
+  return null;
+}
+
 function limpiarApartados() {
   const limite = new Date(Date.now() - 183 * 24 * HORA).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
   const antes = db.apartados.length + db.pedidos.length;
@@ -483,6 +540,7 @@ function cleanUploads() {
   db.productos.forEach(p => (p.fotos || []).forEach(add));
   db.galeria.forEach(g => add(g.url));
   db.pedidos.forEach(x => ((x.personalizado && x.personalizado.fotos) || []).forEach(add));
+  db.mensajes.forEach(x => { add(x.foto); add(x.audio); });
   // Respeta las fotos recién subidas que aún no se guardan en ningún formulario
   const limite = Date.now() - 6 * HORA;
   if (mongo) {
@@ -1165,6 +1223,14 @@ async function api(req, res, url) {
     return send(res, 404, { error: 'No encontramos ese pedido. Revisa el enlace.' });
   }
 
+  // ---- Mensaje que se abre con el código del ramo ----
+  if (m === 'GET' && (mm = /^\/mensaje\/([\w-]{11})$/.exec(route))) {
+    if (excedido(req, 'mensaje', 120, HORA)) return send(res, 429, { error: MUCHOS });
+    const x = db.mensajes.find(v => v.codigo === mm[1] && v.activo);
+    if (!x) return send(res, 404, { error: 'Este mensaje no está disponible.' });
+    return send(res, 200, { para: x.para, de: x.de, texto: x.texto, foto: x.foto, audio: x.audio, cancion: x.cancion.url ? Object.assign({}, x.cancion, cancionDesde(x.cancion.url)) : null });
+  }
+
   if (route.startsWith('/caja/')) return await apiCaja(req, res, route, m);
 
   // ================= Solo administrador =================
@@ -1176,7 +1242,7 @@ async function api(req, res, url) {
     return send(res, 200, {
       site: db.site, lealtad: db.lealtad, envios: db.envios, categorias: db.categorias, ocasiones: db.ocasiones, extras: db.extras,
       testimonios: db.testimonios, productos: db.productos, galeria: db.galeria, clientes: db.clientes.map(clienteAdmin),
-      agenda: db.agenda, apartados: db.apartados, pedidos: db.pedidos
+      agenda: db.agenda, apartados: db.apartados, pedidos: db.pedidos, mensajes: db.mensajes
     });
   }
 
@@ -1196,6 +1262,58 @@ async function api(req, res, url) {
     const name = Date.now() + '-' + newId() + '.' + ext;
     await guardarFoto(name, Buffer.from(match[2], 'base64'), 'image/' + match[1]);
     return send(res, 200, { url: '/uploads/' + name });
+  }
+
+  // ---- Mensajes con código ----
+  if (m === 'POST' && route === '/mensajes/audio') {
+    const { data } = await readBody(req, 6 * 1024 * 1024);
+    const i = typeof data === 'string' ? data.indexOf(';base64,') : -1;
+    const buf = i > 0 && i < 100 ? Buffer.from(data.slice(i + 8), 'base64') : Buffer.alloc(0);
+    const tipo = tipoAudio(buf);
+    if (!tipo) return send(res, 400, { error: 'No pudimos leer ese audio. Prueba con otro archivo.' });
+    if (buf.length > 4 * 1024 * 1024) return send(res, 400, { error: 'El audio pesa demasiado. Usa uno más corto.' });
+    const name = 'msj-' + crypto.randomBytes(16).toString('hex') + '.' + tipo[0];
+    await guardarFoto(name, buf, tipo[1]);
+    return send(res, 200, { url: '/uploads/' + name });
+  }
+  if (m === 'POST' && route === '/mensajes') {
+    const { datos, error } = mensajeDesde(await readBody(req));
+    if (error) return send(res, 400, { error });
+    const x = Object.assign({ id: newId(), codigo: codigoSeguimiento(), creado: Date.now() }, datos);
+    db.mensajes.push(x); await saveDb();
+    return send(res, 200, x);
+  }
+  // Datos para el programa que arma las hojas de corte: nombres y cuadros del código
+  if (m === 'POST' && route === '/mensajes/laser') {
+    const { ids } = await readBody(req);
+    const piezas = db.mensajes.filter(x => Array.isArray(ids) && ids.includes(x.id)).map(x => {
+      const enlace = origen(req) + '/m/' + x.codigo;
+      const q = QRCode.create(enlace, { errorCorrectionLevel: 'M' }).modules;
+      return { nombres: x.grabado || x.para, fecha: x.grabadoFecha, enlace, n: q.size, qr: Array.from(q.data, v => v ? 1 : 0).join('') };
+    });
+    if (!piezas.length) return send(res, 400, { error: 'Elige al menos un mensaje.' });
+    return send(res, 200, { piezas });
+  }
+  if ((mm = /^\/mensajes\/(\w+)(\/qr)?$/.exec(route))) {
+    const i = db.mensajes.findIndex(x => x.id === mm[1]);
+    if (i < 0) return send(res, 404, { error: 'Ese mensaje ya no existe.' });
+    if (m === 'GET' && mm[2]) {
+      const enlace = origen(req) + '/m/' + db.mensajes[i].codigo;
+      return send(res, 200, { enlace, svg: await QRCode.toString(enlace, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' }) });
+    }
+    if (m === 'PUT' && !mm[2]) {
+      const { datos, error } = mensajeDesde(await readBody(req));
+      if (error) return send(res, 400, { error });
+      Object.assign(db.mensajes[i], datos); await saveDb(); cleanUploads();
+      return send(res, 200, db.mensajes[i]);
+    }
+    if (m === 'DELETE' && !mm[2]) {
+      const [x] = db.mensajes.splice(i, 1); await saveDb();
+      // La voz y la carta son personales: el audio se borra en el momento
+      if (x.audio) await borrarArchivo(path.basename(x.audio));
+      cleanUploads();
+      return send(res, 200, { ok: true });
+    }
   }
 
   if (m === 'PUT' && route === '/sitio') {
@@ -1517,7 +1635,8 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
-  '.webmanifest': 'application/manifest+json'
+  '.webmanifest': 'application/manifest+json',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav'
 };
 
 // ---- Datos para Google y para la vista previa al compartir el enlace ----
@@ -1556,11 +1675,27 @@ function sitemap(req) {
     urls.map(u => `  <url><loc>${base}${u}</loc></url>`).join('\n') + '\n</urlset>\n';
 }
 
-async function serveFoto(res, url) {
+async function serveFoto(req, res, url) {
   const nombre = path.basename(decodeURIComponent(url.pathname));
   const f = /^[\w.-]+$/.test(nombre) ? await leerFoto(nombre) : null;
   if (!f) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('No encontrado'); }
-  res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Length': f.data.length });
+  const total = f.data.length;
+  if (nombre.startsWith('msj-')) {
+    // Los audios son personales: no se guardan en cachés compartidas ni en buscadores.
+    // El iPhone pide el audio por partes (Range); sin esto no lo reproduce.
+    const cab = { 'Content-Type': f.tipo, 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', 'Accept-Ranges': 'bytes' };
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (r && (r[1] || r[2])) {
+      const ini = r[1] ? Number(r[1]) : Math.max(0, total - Number(r[2]));
+      const fin = r[1] && r[2] ? Math.min(Number(r[2]), total - 1) : total - 1;
+      if (ini > fin) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
+      res.writeHead(206, Object.assign(cab, { 'Content-Range': `bytes ${ini}-${fin}/${total}`, 'Content-Length': fin - ini + 1 }));
+      return res.end(f.data.subarray(ini, fin + 1));
+    }
+    res.writeHead(200, Object.assign(cab, { 'Content-Length': total }));
+    return res.end(f.data);
+  }
+  res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Length': total });
   res.end(f.data);
 }
 
@@ -1574,7 +1709,7 @@ function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname).replace(/\/+$/, '') || '/';
   if (p === '/robots.txt') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /caja\nDisallow: /control\nDisallow: /api/\nSitemap: ${origen(req)}/sitemap.xml\n`);
+    return res.end(`User-agent: *\nDisallow: /admin\nDisallow: /caja\nDisallow: /control\nDisallow: /m/\nDisallow: /api/\nSitemap: ${origen(req)}/sitemap.xml\n`);
   }
   if (p === '/sitemap.xml') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
@@ -1597,6 +1732,7 @@ function serveStatic(req, res, url) {
     });
   }
   if (/^\/seguimiento\/[\w-]+$/.test(p)) p = '/seguimiento';
+  if (/^\/m\/[\w-]+$/.test(p)) { p = '/mensaje.html'; res.setHeader('X-Robots-Tag', 'noindex, nofollow'); res.setHeader('Referrer-Policy', 'no-referrer'); }
   p = PAGINAS[p] || p;
   const file = path.normalize(path.join(PUBLIC, p));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
@@ -1613,6 +1749,7 @@ function seguridad(req, res) {
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src https://fonts.gstatic.com", "img-src 'self' data: blob:", "connect-src 'self'", "media-src 'self' blob:",
+    'frame-src https://www.youtube-nocookie.com https://open.spotify.com https://embed.music.apple.com',
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"
   ].join('; '));
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1630,7 +1767,7 @@ const servidor = http.createServer(async (req, res) => {
   seguridad(req, res);
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    if (url.pathname.startsWith('/uploads/')) return await serveFoto(res, url);
+    if (url.pathname.startsWith('/uploads/')) return await serveFoto(req, res, url);
     serveStatic(req, res, url);
   } catch (e) {
     if (!res.headersSent) send(res, 400, { error: e.message || 'Error' });
@@ -1652,7 +1789,7 @@ const servidor = http.createServer(async (req, res) => {
   db = await loadDb();
   // Clave para firmar sesiones; se crea una sola vez y se guarda
   // Fecha del último cambio a los textos del aviso de privacidad y los términos
-  const TEXTOS_LEGALES = '2026-12-09';
+  const TEXTOS_LEGALES = '2026-12-29';
   let nuevo = !db.secreto || !db.vapid;
   if (limpiarApartados()) nuevo = true;
   cleanUploads();

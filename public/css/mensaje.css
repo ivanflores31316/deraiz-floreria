@@ -1,0 +1,52 @@
+:root { --tinta: #4a4429; --oliva: #5f5736; --crema: #f0e5d6; --linea: rgba(95, 87, 54, .28); --serif: 'Cormorant Garamond', Georgia, serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--crema); color: var(--tinta); font: 400 1.05rem/1.55 'Jost', system-ui, sans-serif; }
+main { width: 100%; max-width: 460px; min-height: 100svh; margin: 0 auto; padding: 1.8rem 1.4rem 3rem; display: flex; flex-direction: column; }
+.logo { align-self: center; margin-bottom: 1.6rem; }
+.logo img { display: block; width: 120px; height: auto; }
+h1, .carta, .firma, .cancion strong { font-variant-numeric: lining-nums; }
+h1 { margin: 0; font: 500 2.7rem/1.08 var(--serif); overflow-wrap: anywhere; }
+h1:focus { outline: none; }
+#estado { margin: auto 0; text-align: center; }
+#portada { margin: auto 0; padding-bottom: 12vh; }
+#portada p { margin: .8rem 0 1.8rem; font-size: 1.15rem; }
+.boton { font: 500 1.1rem 'Jost', sans-serif; color: #fbf7f0; background: var(--oliva); border: 0; border-radius: 4px; padding: .95rem 1.7rem; cursor: pointer; }
+.boton:hover { background: var(--tinta); }
+:focus-visible { outline: 2px solid var(--oliva); outline-offset: 3px; }
+#foto { display: block; width: 100%; max-height: 46vh; object-fit: cover; object-position: 50% 62%; margin-top: 1.2rem; }
+.audio { display: flex; align-items: center; gap: .9rem; padding: 1rem 0; border-bottom: 1px solid var(--linea); margin-top: .6rem; }
+#play { width: 54px; height: 54px; flex: none; border: 0; border-radius: 50%; background: #b5363c; display: grid; place-items: center; cursor: pointer; }
+#play svg { width: 24px; fill: #fff; }
+#avance { flex: 1; min-width: 0; height: 28px; accent-color: var(--oliva); }
+#tiempo { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.falla { font-size: .95rem; }
+.cancion { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; border-bottom: 1px solid var(--linea); color: inherit; text-decoration: none; }
+.cancion span { min-width: 0; overflow-wrap: anywhere; }
+.cancion small, .cancion strong, .cancion em { display: block; }
+.cancion strong { font: 600 1.55rem/1.15 var(--serif); margin-top: .1rem; }
+.cancion em { font-style: normal; }
+.cancion button { font-family: inherit; color: inherit; background: none; cursor: pointer; flex: none; font-weight: 500; font-size: .98rem; border: 1px solid var(--oliva); border-radius: 4px; padding: .6rem .8rem; }
+.cancion button:hover { background: var(--oliva); color: #fbf7f0; }
+.carta { white-space: pre-line; overflow-wrap: anywhere; font: 500 1.45rem/1.42 var(--serif); margin: 1.5rem 0 0; }
+.firma { font: 600 1.6rem/1.2 var(--serif); margin: 1.1rem 0 0; }
+#reproductor { margin-top: 1rem; }
+#reproductor iframe { display: block; width: 100%; height: 100%; border: 0; }
+.video { height: 215px; background: #000; }
+.barra { height: 175px; }
+.barra--spotify { height: 80px; }
+.otro { font-size: .95rem; margin: .6rem 0 0; }
+.otro a { color: inherit; }
+.boton--linea { display: block; color: var(--oliva); background: none; border: 1px solid var(--oliva); margin-top: .9rem; }
+.boton--linea:hover { background: var(--oliva); color: #fbf7f0; }
+#mensaje .boton--linea { margin-top: 1.3rem; width: 100%; }
+
+/* Vista con cámara: el reproductor se queda a la vista, sin recargarse */
+#camara { position: fixed; inset: 0; z-index: 10; background: #1d1b12; }
+#vivo { width: 100%; height: 100%; object-fit: cover; display: block; }
+#camPara { position: absolute; top: calc(env(safe-area-inset-top) + .9rem); left: 1.2rem; right: 7rem; margin: 0; color: #fff; font: 500 2rem/1.1 var(--serif); text-shadow: 0 1px 6px rgba(0, 0, 0, .65); overflow-wrap: anywhere; }
+#cerrarCamara { position: absolute; top: calc(env(safe-area-inset-top) + .9rem); right: 1.2rem; font: 500 1rem 'Jost', sans-serif; color: var(--tinta); background: var(--crema); border: 0; border-radius: 4px; padding: .6rem .9rem; cursor: pointer; }
+.con-camara { overflow: hidden; }
+.con-camara #reproductor { position: fixed; z-index: 11; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 1rem); width: min(340px, calc(100vw - 2rem)); margin: 0; }
+/* YouTube pide que su reproductor se vea y mida al menos 200 x 200 */
+.con-camara #reproductor.video { width: 200px; height: 200px; }

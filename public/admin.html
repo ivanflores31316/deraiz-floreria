@@ -40,6 +40,7 @@
     <nav class="lateral__nav" id="pestanas">
       <button data-p="productos" aria-current="true">Productos</button>
       <button data-p="pedidos">Pedidos <span class="insignia" id="insigniaPedidos" hidden></span></button>
+      <button data-p="mensajes">Mensajes con código</button>
       <button data-p="agenda">Fechas agendadas <span class="insignia" id="insigniaAgenda" hidden></span></button>
       <button data-p="categorias">Categorías y ocasiones</button>
       <button data-p="extras">Extras</button>
@@ -85,6 +86,20 @@
       </div>
       <div class="agenda-lista" id="listaPedidos"></div>
       <p class="vacio" id="sinPedidos" hidden>No hay pedidos en esta vista.</p>
+    </section>
+
+    <!-- Mensajes con código -->
+    <section data-seccion="mensajes" hidden>
+      <header class="encabezado">
+        <div><h2>Mensajes con código</h2><p>La carta, el audio y la canción que se abren al escanear el código del ramo. Puedes cambiarlos cuando quieras: el código grabado sigue siendo el mismo.</p></div>
+        <button class="btn btn--solido" type="button" id="nuevoMensaje">Nuevo mensaje</button>
+      </header>
+      <div class="barra" id="barraMensajes">
+        <input type="search" id="buscarMensaje" placeholder="Buscar por nombre o folio" aria-label="Buscar mensaje">
+        <button class="btn" type="button" id="laserMensajes" disabled>Descargar para láser</button>
+      </div>
+      <div class="tabla" id="listaMensajes"></div>
+      <p class="vacio" id="sinMensajes" hidden></p>
     </section>
 
     <!-- Fechas agendadas -->
@@ -369,6 +384,64 @@
       <span class="espacio"></span>
       <button type="button" class="btn" data-cerrar>Cancelar</button>
       <button type="submit" class="btn btn--solido" id="guardarProducto">Guardar</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Editor de mensaje con código -->
+<dialog class="editor editor--mensaje" id="dlgMensaje">
+  <form id="formMensaje" class="formulario formulario--dlg">
+    <header class="editor__cabeza">
+      <h3 id="msjTitulo"></h3>
+      <button type="button" class="cerrar" data-cerrar aria-label="Cerrar">&times;</button>
+    </header>
+    <div class="item-cuerpo">
+      <label>Pedido <small>Opcional, para identificarlo</small><select name="folio" id="msjFolio"></select></label>
+      <div class="dos">
+        <label>Para<input name="para" maxlength="60" required></label>
+        <label>De <small>Vacío = sin firma</small><input name="de" maxlength="60"></label>
+      </div>
+      <label>Carta<textarea name="texto" rows="6" maxlength="1500"></textarea></label>
+      <div class="campo-foto">
+        <span class="campo-foto__titulo">Audio <small>Hasta 90 segundos. Sirven los audios de WhatsApp.</small></span>
+        <audio controls id="msjAudio" hidden></audio>
+        <div class="msj-botones">
+          <label class="btn"><span id="msjAudioTexto">Elegir audio</span><input type="file" accept="audio/*,.opus,.ogg,.m4a,.mp3" id="msjSubirAudio" hidden></label>
+          <button type="button" class="enlace" id="msjQuitarAudio">Quitar audio</button>
+        </div>
+      </div>
+      <fieldset>
+        <legend>Canción</legend>
+        <label>Enlace de la canción <small>Spotify: sin video, solo una barra, pero puede sonar solo un fragmento. YouTube: suena completa, pero se ve el video.</small><input name="url" type="url" inputmode="url" maxlength="500" placeholder="https://"></label>
+        <div class="dos">
+          <label>Nombre de la canción<input name="titulo" maxlength="100"></label>
+          <label>Artista<input name="artista" maxlength="100"></label>
+        </div>
+      </fieldset>
+      <div class="campo-foto">
+        <span class="campo-foto__titulo">Foto del ramo <small>Opcional</small></span>
+        <div class="campo-foto__fila">
+          <div class="campo-foto__vista campo-foto__vista--cuadrada" id="msjFoto"></div>
+          <div class="campo-foto__botones">
+            <label class="btn">Elegir foto<input type="file" accept="image/*" id="msjSubirFoto" hidden></label>
+            <button type="button" class="enlace" id="msjQuitarFoto">Quitar foto</button>
+          </div>
+        </div>
+      </div>
+      <fieldset>
+        <legend>Pieza grabada</legend>
+        <div class="dos">
+          <label>Nombres o frase<input name="grabado" maxlength="40" placeholder="Ana y Luis"></label>
+          <label>Fecha<input name="grabadoFecha" maxlength="40" placeholder="14 de febrero de 2027"></label>
+        </div>
+      </fieldset>
+      <label class="interruptor"><input type="checkbox" name="activo"><span></span><span>Se puede abrir con el código</span></label>
+    </div>
+    <footer class="editor__pie">
+      <button type="button" class="enlace enlace--peligro" id="msjBorrar">Eliminar</button>
+      <span class="espacio"></span>
+      <button type="button" class="btn" data-cerrar>Cancelar</button>
+      <button type="submit" class="btn btn--solido" id="msjGuardar">Guardar</button>
     </footer>
   </form>
 </dialog>

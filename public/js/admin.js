@@ -95,7 +95,7 @@
   }
   function pintarTodo() {
     pintarProductos(); pintarCategorias(); pintarOcasiones(); pintarExtras(); llenarEnvios(); pintarGaleria();
-    pintarTestimonios(); llenarSitio(); pintarLealtad(); pintarAgenda(); pintarPedidos();
+    pintarTestimonios(); llenarSitio(); pintarLealtad(); pintarAgenda(); pintarPedidos(); pintarMensajes();
   }
 
   // ---------- Pestañas ----------
@@ -654,6 +654,123 @@
       if (!silencioso) aviso('Guardado');
     } catch (err) { aviso(err.message, true); pintarPedidos(); }
   }
+
+  // ---------- Mensajes con código ----------
+  const elegidos = new Set();
+  const enlaceMensaje = x => location.origin + '/m/' + x.codigo;
+  function bajar(nombre, contenido, tipo) {
+    const u = URL.createObjectURL(new Blob([contenido], { type: tipo }));
+    const a = el('a', { href: u, download: nombre }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 5000);
+  }
+  function pintarMensajes() {
+    const q = $('#buscarMensaje').value.trim().toLowerCase();
+    const lista = D.mensajes.filter(x => !q || [x.para, x.de, x.folio, x.grabado].join(' ').toLowerCase().includes(q)).sort((a, b) => b.creado - a.creado);
+    for (const id of elegidos) if (!D.mensajes.some(x => x.id === id)) elegidos.delete(id);
+    const boton = $('#laserMensajes');
+    boton.disabled = !elegidos.size; boton.textContent = 'Descargar para láser' + (elegidos.size ? ` (${elegidos.size})` : '');
+    $('#barraMensajes').hidden = !D.mensajes.length;
+    $('#sinMensajes').hidden = lista.length > 0;
+    $('#sinMensajes').textContent = D.mensajes.length ? 'Ningún mensaje coincide con tu búsqueda.' : 'Aún no hay mensajes. Crea el primero con el botón «Nuevo mensaje».';
+    const c = $('#listaMensajes'); c.innerHTML = '';
+    lista.forEach(x => {
+      const marca = el('input', { type: 'checkbox', 'aria-label': 'Elegir la pieza de ' + x.para + ' para láser', onchange: e => { if (e.target.checked) elegidos.add(x.id); else elegidos.delete(x.id); pintarMensajes(); } });
+      marca.checked = elegidos.has(x.id);
+      const tiene = [x.texto && 'Carta', x.audio && 'Audio', x.cancion.url && 'Canción: ' + x.cancion.titulo].filter(Boolean).join(' · ');
+      c.append(el('div', { class: 'msj' }, marca,
+        el('div', {}, el('div', { class: 'prod__nombre' }, 'Para ' + x.para + (x.de ? ', de ' + x.de : '')),
+          el('div', { class: 'prod__meta' }, el('span', {}, tiene), x.folio ? el('span', { class: 'chip' }, x.folio) : null, x.activo ? null : el('span', { class: 'chip chip--gris' }, 'Apagado'))),
+        el('div', { class: 'msj__acciones' },
+          el('a', { class: 'btn', href: '/m/' + x.codigo, target: '_blank', rel: 'noopener' }, 'Ver'),
+          el('button', { type: 'button', class: 'btn', onclick: async () => {
+            try { await navigator.clipboard.writeText(enlaceMensaje(x)); aviso('Enlace copiado'); } catch { aviso('No se pudo copiar. Ábrelo con «Ver» y cópialo desde ahí.', true); }
+          } }, 'Copiar enlace'),
+          el('button', { type: 'button', class: 'btn', onclick: async () => {
+            try { bajar('codigo-' + x.para.replace(/[^\p{L}\d]+/gu, '-').toLowerCase() + '.svg', (await api('GET', '/mensajes/' + x.id + '/qr')).svg, 'image/svg+xml'); } catch (e) { aviso(e.message, true); }
+          } }, 'Descargar código'),
+          el('button', { type: 'button', class: 'btn', onclick: () => abrirMensaje(x) }, 'Editar'))));
+    });
+  }
+  $('#buscarMensaje').oninput = pintarMensajes;
+  $('#laserMensajes').onclick = async () => {
+    try { bajar('piezas-laser.json', JSON.stringify(await api('POST', '/mensajes/laser', { ids: [...elegidos] })), 'application/json'); aviso('Archivo descargado'); }
+    catch (e) { aviso(e.message, true); }
+  };
+
+  const dm = $('#dlgMensaje'), fm = $('#formMensaje');
+  let msj = null, msjAudio = '', msjFoto = '', msjOcupado = 0;
+  function pintarArchivosMensaje() {
+    const a = $('#msjAudio');
+    if (msjAudio) a.src = msjAudio; else a.removeAttribute('src');
+    a.hidden = !msjAudio; $('#msjQuitarAudio').hidden = !msjAudio;
+    $('#msjAudioTexto').textContent = msjAudio ? 'Cambiar audio' : 'Elegir audio';
+    const f = $('#msjFoto'); f.innerHTML = '';
+    f.append(msjFoto ? el('img', { src: msjFoto, alt: '' }) : 'Sin foto'); $('#msjQuitarFoto').hidden = !msjFoto;
+  }
+  function abrirMensaje(x) {
+    msj = x || null; fm.reset();
+    const s = $('#msjFolio'); s.innerHTML = ''; s.append(el('option', { value: '' }, 'Sin pedido'));
+    const pedidos = [...D.pedidos, ...D.apartados].filter(p => !['entregado', 'cancelado'].includes(p.estado)).sort((a, b) => b.creado - a.creado);
+    pedidos.forEach(p => s.append(el('option', { value: p.folio }, p.folio + ' · ' + p.cliente.nombre)));
+    if (x && x.folio && !pedidos.some(p => p.folio === x.folio)) s.append(el('option', { value: x.folio }, x.folio));
+    $('#msjTitulo').textContent = x ? 'Mensaje para ' + x.para : 'Nuevo mensaje'; $('#msjBorrar').hidden = !x;
+    fm.activo.checked = x ? x.activo : true;
+    if (x) {
+      for (const k of ['folio', 'para', 'de', 'texto', 'grabado', 'grabadoFecha']) fm[k].value = x[k] || '';
+      fm.url.value = x.cancion.url; fm.titulo.value = x.cancion.titulo; fm.artista.value = x.cancion.artista;
+    }
+    msjAudio = x ? x.audio : ''; msjFoto = x ? x.foto : '';
+    pintarArchivosMensaje(); dm.showModal();
+  }
+  $('#nuevoMensaje').onclick = () => abrirMensaje();
+  dm.querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = () => dm.close(); });
+  dm.addEventListener('close', () => $('#msjAudio').pause());
+
+  // Los audios de WhatsApp (.opus) no suenan en muchos iPhone: se pasan a WAV de voz, que suena en todos
+  async function prepararAudio(file) {
+    const datos = await file.arrayBuffer();
+    const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx();
+    let buf;
+    try { buf = await ctx.decodeAudioData(datos.slice(0)); }
+    catch { throw new Error('Este navegador no pudo leer ese audio. Prueba en Chrome o con un archivo MP3 o M4A.'); }
+    finally { ctx.close(); }
+    if (buf.duration > 91) throw new Error('El audio dura más de 90 segundos. Pide uno más corto.');
+    const hz = 16000, of = new OfflineAudioContext(1, Math.ceil(buf.duration * hz), hz), src = of.createBufferSource();
+    src.buffer = buf; src.connect(of.destination); src.start();
+    const m = (await of.startRendering()).getChannelData(0), v = new DataView(new ArrayBuffer(44 + m.length * 2));
+    const letras = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+    letras(0, 'RIFF'); v.setUint32(4, 36 + m.length * 2, true); letras(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, hz, true); v.setUint32(28, hz * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); letras(36, 'data'); v.setUint32(40, m.length * 2, true);
+    for (let i = 0; i < m.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, m[i])) * 32767, true);
+    return new Blob([v], { type: 'audio/wav' });
+  }
+  const aTexto = b => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => mal(new Error('No se pudo leer el archivo.')); r.readAsDataURL(b); });
+  async function subirAlMensaje(input, tarea) {
+    const file = input.files[0]; input.value = ''; if (!file) return;
+    const deMsj = msj; msjOcupado++; $('#msjGuardar').disabled = true; aviso('Subiendo...');
+    try { const u = await tarea(file); if (dm.open && deMsj === msj) { if (input.id === 'msjSubirAudio') msjAudio = u; else msjFoto = u; pintarArchivosMensaje(); aviso('Listo'); } }
+    catch (e) { aviso(e.message, true); }
+    finally { if (!--msjOcupado) $('#msjGuardar').disabled = false; }
+  }
+  $('#msjSubirAudio').onchange = e => subirAlMensaje(e.target, async f => (await api('POST', '/mensajes/audio', { data: await aTexto(await prepararAudio(f)) })).url);
+  $('#msjSubirFoto').onchange = e => subirAlMensaje(e.target, subir);
+  $('#msjQuitarAudio').onclick = () => { msjAudio = ''; pintarArchivosMensaje(); };
+  $('#msjQuitarFoto').onclick = () => { msjFoto = ''; pintarArchivosMensaje(); };
+  fm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const datos = { activo: fm.activo.checked, audio: msjAudio, foto: msjFoto, cancion: { url: fm.url.value, titulo: fm.titulo.value, artista: fm.artista.value } };
+    for (const k of ['folio', 'para', 'de', 'texto', 'grabado', 'grabadoFecha']) datos[k] = fm[k].value;
+    try {
+      if (msj) Object.assign(msj, await api('PUT', '/mensajes/' + msj.id, datos)); else D.mensajes.push(await api('POST', '/mensajes', datos));
+      dm.close(); pintarMensajes(); aviso('Guardado');
+    } catch (err) { aviso(err.message, true); }
+  });
+  $('#msjBorrar').onclick = async () => {
+    const x = msj;
+    if (!(await preguntar(`¿Eliminar el mensaje para ${x.para}? El código que ya se imprimió o grabó dejará de funcionar y no se puede recuperar.`))) return;
+    try { await api('DELETE', '/mensajes/' + x.id); D.mensajes = D.mensajes.filter(v => v !== x); dm.close(); pintarMensajes(); aviso('Eliminado'); }
+    catch (err) { aviso(err.message, true); }
+  };
 
   // ---------- Ocasiones ----------
   function pintarOcasiones() {

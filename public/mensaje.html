@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Un mensaje para ti · De Raíz Florería</title>
+<link rel="icon" type="image/png" href="/img/icono-192.png">
+<meta name="theme-color" content="#f0e5d6">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/mensaje.css">
+</head>
+<body>
+<main>
+  <a class="logo" href="/"><img src="/img/logo.png" alt="De Raíz Florería"></a>
+
+  <p id="estado" role="status">Abriendo tu mensaje...</p>
+
+  <section id="portada" hidden>
+    <h1 id="saludo"></h1>
+    <p>Las flores vienen con un mensaje.</p>
+    <button type="button" class="boton" id="abrir">Abrir mensaje</button>
+    <button type="button" class="boton boton--linea" data-camara hidden>Ver mi ramo con música</button>
+  </section>
+
+  <section id="mensaje" hidden>
+    <h1 id="para" tabindex="-1"></h1>
+    <img id="foto" alt="Foto del ramo" hidden>
+    <div class="audio" id="audio" hidden>
+      <button type="button" id="play" aria-label="Escuchar el audio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="icono" d="M7 4l13 8-13 8z"/></svg>
+      </button>
+      <input type="range" id="avance" min="0" max="1000" value="0" step="1" aria-label="Avance del audio">
+      <span id="tiempo">0:00</span>
+    </div>
+    <p class="falla" id="falla" hidden>No se pudo reproducir el audio en este teléfono. Prueba abriendo el enlace en otro navegador.</p>
+    <div class="cancion" id="cancion" hidden>
+      <span><small>Te dedica esta canción</small><strong id="titulo"></strong><em id="artista"></em></span>
+      <button type="button" id="tocar">Oír canción</button>
+    </div>
+    <div id="reproductor" hidden></div>
+    <p class="otro" id="otro" hidden>¿No suena aquí? <a id="fuera" target="_blank" rel="noopener noreferrer"></a></p>
+    <button type="button" class="boton boton--linea" data-camara hidden>Ver mi ramo con música</button>
+    <p class="falla" id="fallaCamara" role="status" hidden></p>
+    <p class="carta" id="carta" hidden></p>
+    <p class="firma" id="firma" hidden></p>
+  </section>
+</main>
+<div id="camara" hidden>
+  <video id="vivo" playsinline muted autoplay aria-label="Tu ramo visto con la cámara"></video>
+  <p id="camPara"></p>
+  <button type="button" id="cerrarCamara">Cerrar</button>
+</div>
+<audio id="a" preload="metadata"></audio>
+<script src="/js/mensaje.js"></script>
+</body>
+</html>
