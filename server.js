@@ -379,8 +379,7 @@ function mensajeDesde(b) {
     grabado: str(b.grabado, 40), grabadoFecha: str(b.grabadoFecha, 40), activo: b.activo !== false
   };
   let error = '';
-  if (!datos.para) error = 'Escribe para quién es el mensaje.';
-  else if (str(c.url, 500) && !datos.cancion.url) error = 'Pega el enlace de una sola canción de YouTube, Spotify o Apple Music (no de una búsqueda ni de una lista).';
+  if (str(c.url, 500) && !datos.cancion.url) error = 'Pega el enlace de una sola canción de YouTube, Spotify o Apple Music (no de una búsqueda ni de una lista).';
   else if (datos.cancion.url && !datos.cancion.titulo) error = 'Escribe el nombre de la canción.';
   else if (datos.cancion.titulo && !datos.cancion.url) error = 'Falta el enlace de la canción.';
   else if (!datos.texto && !datos.cancion.url) error = 'Agrega una carta o una canción.';

@@ -55,8 +55,8 @@
       $('estado').textContent = e instanceof TypeError || e instanceof SyntaxError ? 'No hay conexión. Revisa tu internet y vuelve a abrir el enlace.' : e.message;
       return;
     }
-    $('saludo').textContent = x.para + ', esto es para ti';
-    $('para').textContent = 'Para ' + x.para;
+    $('saludo').textContent = x.para ? x.para + ', esto es para ti' : 'Esto es para ti';
+    $('para').textContent = 'Para ' + (x.para || 'ti');
     if (x.foto) { $('foto').src = x.foto; $('foto').hidden = false; }
     if (x.cancion) {
       $('titulo').textContent = x.cancion.titulo; texto('artista', x.cancion.artista);
@@ -66,7 +66,7 @@
       $('cancion').hidden = false;
     }
     texto('carta', x.texto); texto('firma', x.de);
-    $('camPara').textContent = 'Para ' + x.para;
+    $('camPara').textContent = 'Para ' + (x.para || 'ti');
     if (x.cancion && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       document.querySelectorAll('[data-camara]').forEach(b => { b.hidden = false; b.onclick = () => abrirCamara(x); });
     }

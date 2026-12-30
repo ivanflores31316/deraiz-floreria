@@ -674,11 +674,11 @@
     $('#sinMensajes').textContent = D.mensajes.length ? 'Ningún mensaje coincide con tu búsqueda.' : 'Aún no hay mensajes. Crea el primero con el botón «Nuevo mensaje».';
     const c = $('#listaMensajes'); c.innerHTML = '';
     lista.forEach(x => {
-      const marca = el('input', { type: 'checkbox', 'aria-label': 'Elegir la pieza de ' + x.para + ' para láser', onchange: e => { if (e.target.checked) elegidos.add(x.id); else elegidos.delete(x.id); pintarMensajes(); } });
+      const marca = el('input', { type: 'checkbox', 'aria-label': 'Elegir la pieza de ' + (x.para || x.grabado || x.codigo) + ' para láser', onchange: e => { if (e.target.checked) elegidos.add(x.id); else elegidos.delete(x.id); pintarMensajes(); } });
       marca.checked = elegidos.has(x.id);
       const tiene = [x.texto && 'Carta', x.cancion.url && 'Canción: ' + x.cancion.titulo].filter(Boolean).join(' · ');
       c.append(el('div', { class: 'msj' }, marca,
-        el('div', {}, el('div', { class: 'prod__nombre' }, 'Para ' + x.para + (x.de ? ', de ' + x.de : '')),
+        el('div', {}, el('div', { class: 'prod__nombre' }, (x.para ? 'Para ' + x.para : x.grabado || 'Sin nombre') + (x.de ? ', de ' + x.de : '')),
           el('div', { class: 'prod__meta' }, el('span', {}, tiene), x.folio ? el('span', { class: 'chip' }, x.folio) : null, x.activo ? null : el('span', { class: 'chip chip--gris' }, 'Apagado'))),
         el('div', { class: 'msj__acciones' },
           el('a', { class: 'btn', href: '/m/' + x.codigo, target: '_blank', rel: 'noopener' }, 'Ver'),
@@ -686,7 +686,7 @@
             try { await navigator.clipboard.writeText(enlaceMensaje(x)); aviso('Enlace copiado'); } catch { aviso('No se pudo copiar. Ábrelo con «Ver» y cópialo desde ahí.', true); }
           } }, 'Copiar enlace'),
           el('button', { type: 'button', class: 'btn', onclick: async () => {
-            try { bajar('codigo-' + x.para.replace(/[^\p{L}\d]+/gu, '-').toLowerCase() + '.svg', (await api('GET', '/mensajes/' + x.id + '/qr')).svg, 'image/svg+xml'); } catch (e) { aviso(e.message, true); }
+            try { bajar('codigo-' + (x.para || x.grabado || x.codigo).replace(/[^\p{L}\d]+/gu, '-').toLowerCase() + '.svg', (await api('GET', '/mensajes/' + x.id + '/qr')).svg, 'image/svg+xml'); } catch (e) { aviso(e.message, true); }
           } }, 'Descargar código'),
           el('button', { type: 'button', class: 'btn', onclick: () => abrirMensaje(x) }, 'Editar'))));
     });
@@ -709,7 +709,7 @@
     const pedidos = [...D.pedidos, ...D.apartados].filter(p => !['entregado', 'cancelado'].includes(p.estado)).sort((a, b) => b.creado - a.creado);
     pedidos.forEach(p => s.append(el('option', { value: p.folio }, p.folio + ' · ' + p.cliente.nombre)));
     if (x && x.folio && !pedidos.some(p => p.folio === x.folio)) s.append(el('option', { value: x.folio }, x.folio));
-    $('#msjTitulo').textContent = x ? 'Mensaje para ' + x.para : 'Nuevo mensaje'; $('#msjBorrar').hidden = !x;
+    $('#msjTitulo').textContent = !x ? 'Nuevo mensaje' : x.para ? 'Mensaje para ' + x.para : 'Mensaje sin nombre'; $('#msjBorrar').hidden = !x;
     fm.activo.checked = x ? x.activo : true;
     if (x) {
       for (const k of ['folio', 'para', 'de', 'texto', 'grabado', 'grabadoFecha']) fm[k].value = x[k] || '';
@@ -741,7 +741,7 @@
   });
   $('#msjBorrar').onclick = async () => {
     const x = msj;
-    if (!(await preguntar(`¿Eliminar el mensaje para ${x.para}? El código que ya se imprimió o grabó dejará de funcionar y no se puede recuperar.`))) return;
+    if (!(await preguntar(`¿Eliminar el mensaje ${x.para ? 'para ' + x.para : x.grabado ? 'de ' + x.grabado : 'sin nombre'}? El código que ya se imprimió o grabó dejará de funcionar y no se puede recuperar.`))) return;
     try { await api('DELETE', '/mensajes/' + x.id); D.mensajes = D.mensajes.filter(v => v !== x); dm.close(); pintarMensajes(); aviso('Eliminado'); }
     catch (err) { aviso(err.message, true); }
   };
