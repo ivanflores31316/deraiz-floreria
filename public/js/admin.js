@@ -676,7 +676,7 @@
     lista.forEach(x => {
       const marca = el('input', { type: 'checkbox', 'aria-label': 'Elegir la pieza de ' + x.para + ' para láser', onchange: e => { if (e.target.checked) elegidos.add(x.id); else elegidos.delete(x.id); pintarMensajes(); } });
       marca.checked = elegidos.has(x.id);
-      const tiene = [x.texto && 'Carta', x.audio && 'Audio', x.cancion.url && 'Canción: ' + x.cancion.titulo].filter(Boolean).join(' · ');
+      const tiene = [x.texto && 'Carta', x.cancion.url && 'Canción: ' + x.cancion.titulo].filter(Boolean).join(' · ');
       c.append(el('div', { class: 'msj' }, marca,
         el('div', {}, el('div', { class: 'prod__nombre' }, 'Para ' + x.para + (x.de ? ', de ' + x.de : '')),
           el('div', { class: 'prod__meta' }, el('span', {}, tiene), x.folio ? el('span', { class: 'chip' }, x.folio) : null, x.activo ? null : el('span', { class: 'chip chip--gris' }, 'Apagado'))),
@@ -698,12 +698,8 @@
   };
 
   const dm = $('#dlgMensaje'), fm = $('#formMensaje');
-  let msj = null, msjAudio = '', msjFoto = '', msjOcupado = 0;
+  let msj = null, msjFoto = '', msjOcupado = 0;
   function pintarArchivosMensaje() {
-    const a = $('#msjAudio');
-    if (msjAudio) a.src = msjAudio; else a.removeAttribute('src');
-    a.hidden = !msjAudio; $('#msjQuitarAudio').hidden = !msjAudio;
-    $('#msjAudioTexto').textContent = msjAudio ? 'Cambiar audio' : 'Elegir audio';
     const f = $('#msjFoto'); f.innerHTML = '';
     f.append(msjFoto ? el('img', { src: msjFoto, alt: '' }) : 'Sin foto'); $('#msjQuitarFoto').hidden = !msjFoto;
   }
@@ -719,46 +715,24 @@
       for (const k of ['folio', 'para', 'de', 'texto', 'grabado', 'grabadoFecha']) fm[k].value = x[k] || '';
       fm.url.value = x.cancion.url; fm.titulo.value = x.cancion.titulo; fm.artista.value = x.cancion.artista;
     }
-    msjAudio = x ? x.audio : ''; msjFoto = x ? x.foto : '';
+    msjFoto = x ? x.foto : '';
     pintarArchivosMensaje(); dm.showModal();
   }
   $('#nuevoMensaje').onclick = () => abrirMensaje();
   dm.querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = () => dm.close(); });
-  dm.addEventListener('close', () => $('#msjAudio').pause());
 
-  // Los audios de WhatsApp (.opus) no suenan en muchos iPhone: se pasan a WAV de voz, que suena en todos
-  async function prepararAudio(file) {
-    const datos = await file.arrayBuffer();
-    const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx();
-    let buf;
-    try { buf = await ctx.decodeAudioData(datos.slice(0)); }
-    catch { throw new Error('Este navegador no pudo leer ese audio. Prueba en Chrome o con un archivo MP3 o M4A.'); }
-    finally { ctx.close(); }
-    if (buf.duration > 91) throw new Error('El audio dura más de 90 segundos. Pide uno más corto.');
-    const hz = 16000, of = new OfflineAudioContext(1, Math.ceil(buf.duration * hz), hz), src = of.createBufferSource();
-    src.buffer = buf; src.connect(of.destination); src.start();
-    const m = (await of.startRendering()).getChannelData(0), v = new DataView(new ArrayBuffer(44 + m.length * 2));
-    const letras = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
-    letras(0, 'RIFF'); v.setUint32(4, 36 + m.length * 2, true); letras(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, hz, true); v.setUint32(28, hz * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); letras(36, 'data'); v.setUint32(40, m.length * 2, true);
-    for (let i = 0; i < m.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, m[i])) * 32767, true);
-    return new Blob([v], { type: 'audio/wav' });
-  }
-  const aTexto = b => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => mal(new Error('No se pudo leer el archivo.')); r.readAsDataURL(b); });
   async function subirAlMensaje(input, tarea) {
     const file = input.files[0]; input.value = ''; if (!file) return;
     const deMsj = msj; msjOcupado++; $('#msjGuardar').disabled = true; aviso('Subiendo...');
-    try { const u = await tarea(file); if (dm.open && deMsj === msj) { if (input.id === 'msjSubirAudio') msjAudio = u; else msjFoto = u; pintarArchivosMensaje(); aviso('Listo'); } }
+    try { const u = await tarea(file); if (dm.open && deMsj === msj) { msjFoto = u; pintarArchivosMensaje(); aviso('Listo'); } }
     catch (e) { aviso(e.message, true); }
     finally { if (!--msjOcupado) $('#msjGuardar').disabled = false; }
   }
-  $('#msjSubirAudio').onchange = e => subirAlMensaje(e.target, async f => (await api('POST', '/mensajes/audio', { data: await aTexto(await prepararAudio(f)) })).url);
   $('#msjSubirFoto').onchange = e => subirAlMensaje(e.target, subir);
-  $('#msjQuitarAudio').onclick = () => { msjAudio = ''; pintarArchivosMensaje(); };
   $('#msjQuitarFoto').onclick = () => { msjFoto = ''; pintarArchivosMensaje(); };
   fm.addEventListener('submit', async e => {
     e.preventDefault();
-    const datos = { activo: fm.activo.checked, audio: msjAudio, foto: msjFoto, cancion: { url: fm.url.value, titulo: fm.titulo.value, artista: fm.artista.value } };
+    const datos = { activo: fm.activo.checked, foto: msjFoto, cancion: { url: fm.url.value, titulo: fm.titulo.value, artista: fm.artista.value } };
     for (const k of ['folio', 'para', 'de', 'texto', 'grabado', 'grabadoFecha']) datos[k] = fm[k].value;
     try {
       if (msj) Object.assign(msj, await api('PUT', '/mensajes/' + msj.id, datos)); else D.mensajes.push(await api('POST', '/mensajes', datos));

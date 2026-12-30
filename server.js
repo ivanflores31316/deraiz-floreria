@@ -71,7 +71,7 @@ const DEFAULT_DB = {
   // Pedidos del carrito, con su seguimiento
   pedidos: [],
   folioPedido: 0,
-  // Mensajes que se abren con el código del ramo (carta, audio y canción)
+  // Mensajes que se abren con el código del ramo (carta y canción)
   mensajes: [],
   productos: [],
   galeria: [],
@@ -369,12 +369,12 @@ function cancionDesde(v) {
   return null;
 }
 const enlaceMusica = v => (cancionDesde(v) || { url: '' }).url;
-const audioMensaje = v => typeof v === 'string' && /^\/uploads\/msj-[\w-]+\.(mp3|m4a|wav)$/.test(v) ? v : '';
+
 function mensajeDesde(b) {
   const c = b.cancion || {};
   const datos = {
     para: str(b.para, 60), de: str(b.de, 60), texto: str(b.texto, 1500), folio: str(b.folio, 20),
-    foto: fotosList([b.foto])[0] || '', audio: audioMensaje(b.audio),
+    foto: fotosList([b.foto])[0] || '',
     cancion: { titulo: str(c.titulo, 100), artista: str(c.artista, 100), url: enlaceMusica(c.url) },
     grabado: str(b.grabado, 40), grabadoFecha: str(b.grabadoFecha, 40), activo: b.activo !== false
   };
@@ -383,18 +383,9 @@ function mensajeDesde(b) {
   else if (str(c.url, 500) && !datos.cancion.url) error = 'Pega el enlace de una sola canción de YouTube, Spotify o Apple Music (no de una búsqueda ni de una lista).';
   else if (datos.cancion.url && !datos.cancion.titulo) error = 'Escribe el nombre de la canción.';
   else if (datos.cancion.titulo && !datos.cancion.url) error = 'Falta el enlace de la canción.';
-  else if (!datos.texto && !datos.audio && !datos.cancion.url) error = 'Agrega una carta, un audio o una canción.';
+  else if (!datos.texto && !datos.cancion.url) error = 'Agrega una carta o una canción.';
   return { datos, error };
 }
-// Reconoce el tipo de audio por sus primeros bytes, no por lo que diga el navegador
-function tipoAudio(b) {
-  if (b.length < 1000) return null;
-  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WAVE') return ['wav', 'audio/wav'];
-  if (b.toString('latin1', 4, 8) === 'ftyp') return ['m4a', 'audio/mp4'];
-  if (b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2)) return ['mp3', 'audio/mpeg'];
-  return null;
-}
-
 function limpiarApartados() {
   const limite = new Date(Date.now() - 183 * 24 * HORA).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
   const antes = db.apartados.length + db.pedidos.length;
@@ -1228,7 +1219,7 @@ async function api(req, res, url) {
     if (excedido(req, 'mensaje', 120, HORA)) return send(res, 429, { error: MUCHOS });
     const x = db.mensajes.find(v => v.codigo === mm[1] && v.activo);
     if (!x) return send(res, 404, { error: 'Este mensaje no está disponible.' });
-    return send(res, 200, { para: x.para, de: x.de, texto: x.texto, foto: x.foto, audio: x.audio, cancion: x.cancion.url ? Object.assign({}, x.cancion, cancionDesde(x.cancion.url)) : null });
+    return send(res, 200, { para: x.para, de: x.de, texto: x.texto, foto: x.foto, cancion: x.cancion.url ? Object.assign({}, x.cancion, cancionDesde(x.cancion.url)) : null });
   }
 
   if (route.startsWith('/caja/')) return await apiCaja(req, res, route, m);
@@ -1265,17 +1256,6 @@ async function api(req, res, url) {
   }
 
   // ---- Mensajes con código ----
-  if (m === 'POST' && route === '/mensajes/audio') {
-    const { data } = await readBody(req, 6 * 1024 * 1024);
-    const i = typeof data === 'string' ? data.indexOf(';base64,') : -1;
-    const buf = i > 0 && i < 100 ? Buffer.from(data.slice(i + 8), 'base64') : Buffer.alloc(0);
-    const tipo = tipoAudio(buf);
-    if (!tipo) return send(res, 400, { error: 'No pudimos leer ese audio. Prueba con otro archivo.' });
-    if (buf.length > 4 * 1024 * 1024) return send(res, 400, { error: 'El audio pesa demasiado. Usa uno más corto.' });
-    const name = 'msj-' + crypto.randomBytes(16).toString('hex') + '.' + tipo[0];
-    await guardarFoto(name, buf, tipo[1]);
-    return send(res, 200, { url: '/uploads/' + name });
-  }
   if (m === 'POST' && route === '/mensajes') {
     const { datos, error } = mensajeDesde(await readBody(req));
     if (error) return send(res, 400, { error });
@@ -1309,7 +1289,7 @@ async function api(req, res, url) {
     }
     if (m === 'DELETE' && !mm[2]) {
       const [x] = db.mensajes.splice(i, 1); await saveDb();
-      // La voz y la carta son personales: el audio se borra en el momento
+      // Los primeros mensajes podían llevar un audio: se borra junto con el mensaje
       if (x.audio) await borrarArchivo(path.basename(x.audio));
       cleanUploads();
       return send(res, 200, { ok: true });

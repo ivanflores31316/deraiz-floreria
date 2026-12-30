@@ -15,13 +15,8 @@ h1:focus { outline: none; }
 .boton:hover { background: var(--tinta); }
 :focus-visible { outline: 2px solid var(--oliva); outline-offset: 3px; }
 #foto { display: block; width: 100%; max-height: 46vh; object-fit: cover; object-position: 50% 62%; margin-top: 1.2rem; }
-.audio { display: flex; align-items: center; gap: .9rem; padding: 1rem 0; border-bottom: 1px solid var(--linea); margin-top: .6rem; }
-#play { width: 54px; height: 54px; flex: none; border: 0; border-radius: 50%; background: #b5363c; display: grid; place-items: center; cursor: pointer; }
-#play svg { width: 24px; fill: #fff; }
-#avance { flex: 1; min-width: 0; height: 28px; accent-color: var(--oliva); }
-#tiempo { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
 .falla { font-size: .95rem; }
-.cancion { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; border-bottom: 1px solid var(--linea); color: inherit; text-decoration: none; }
+.cancion { margin-top: .6rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; border-bottom: 1px solid var(--linea); color: inherit; text-decoration: none; }
 .cancion span { min-width: 0; overflow-wrap: anywhere; }
 .cancion small, .cancion strong, .cancion em { display: block; }
 .cancion strong { font: 600 1.55rem/1.15 var(--serif); margin-top: .1rem; }

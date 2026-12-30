@@ -28,14 +28,6 @@
   <section id="mensaje" hidden>
     <h1 id="para" tabindex="-1"></h1>
     <img id="foto" alt="Foto del ramo" hidden>
-    <div class="audio" id="audio" hidden>
-      <button type="button" id="play" aria-label="Escuchar el audio">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="icono" d="M7 4l13 8-13 8z"/></svg>
-      </button>
-      <input type="range" id="avance" min="0" max="1000" value="0" step="1" aria-label="Avance del audio">
-      <span id="tiempo">0:00</span>
-    </div>
-    <p class="falla" id="falla" hidden>No se pudo reproducir el audio en este teléfono. Prueba abriendo el enlace en otro navegador.</p>
     <div class="cancion" id="cancion" hidden>
       <span><small>Te dedica esta canción</small><strong id="titulo"></strong><em id="artista"></em></span>
       <button type="button" id="tocar">Oír canción</button>
@@ -53,7 +45,6 @@
   <p id="camPara"></p>
   <button type="button" id="cerrarCamara">Cerrar</button>
 </div>
-<audio id="a" preload="metadata"></audio>
 <script src="/js/mensaje.js"></script>
 </body>
 </html>

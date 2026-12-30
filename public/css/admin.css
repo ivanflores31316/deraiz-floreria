@@ -282,8 +282,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(101, 92, 37,
 .msj { display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center; background: var(--blanco); border: 1px solid var(--linea); padding: .8rem .9rem; border-radius: 3px; }
 .msj > input { width: 20px; height: 20px; accent-color: var(--oliva); }
 .msj > div { min-width: 0; overflow-wrap: anywhere; }
-.msj__acciones, .msj-botones { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-#msjAudio { width: 100%; }
+.msj__acciones { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .msj a.btn { text-decoration: none; }
 [hidden] { display: none !important; }
 @media (max-width: 860px) {

@@ -91,7 +91,7 @@
     <!-- Mensajes con código -->
     <section data-seccion="mensajes" hidden>
       <header class="encabezado">
-        <div><h2>Mensajes con código</h2><p>La carta, el audio y la canción que se abren al escanear el código del ramo. Puedes cambiarlos cuando quieras: el código grabado sigue siendo el mismo.</p></div>
+        <div><h2>Mensajes con código</h2><p>La carta y la canción que se abren al escanear el código del ramo. Puedes cambiarlos cuando quieras: el código grabado sigue siendo el mismo.</p></div>
         <button class="btn btn--solido" type="button" id="nuevoMensaje">Nuevo mensaje</button>
       </header>
       <div class="barra" id="barraMensajes">
@@ -402,14 +402,6 @@
         <label>De <small>Vacío = sin firma</small><input name="de" maxlength="60"></label>
       </div>
       <label>Carta<textarea name="texto" rows="6" maxlength="1500"></textarea></label>
-      <div class="campo-foto">
-        <span class="campo-foto__titulo">Audio <small>Hasta 90 segundos. Sirven los audios de WhatsApp.</small></span>
-        <audio controls id="msjAudio" hidden></audio>
-        <div class="msj-botones">
-          <label class="btn"><span id="msjAudioTexto">Elegir audio</span><input type="file" accept="audio/*,.opus,.ogg,.m4a,.mp3" id="msjSubirAudio" hidden></label>
-          <button type="button" class="enlace" id="msjQuitarAudio">Quitar audio</button>
-        </div>
-      </div>
       <fieldset>
         <legend>Canción</legend>
         <label>Enlace de la canción <small>Spotify: sin video, solo una barra, pero puede sonar solo un fragmento. YouTube: suena completa, pero se ve el video.</small><input name="url" type="url" inputmode="url" maxlength="500" placeholder="https://"></label>
