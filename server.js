@@ -370,6 +370,36 @@ function cancionDesde(v) {
 }
 const enlaceMusica = v => (cancionDesde(v) || { url: '' }).url;
 
+// Código para grabar o imprimir: contornos cerrados y rellenos, en milímetros y sin fondo.
+// Los programas de láser no respetan el grosor de las líneas, así que no puede ir dibujado con trazos.
+function qrRelleno(enlace, mm = 40) {
+  const { size: n, data } = QRCode.create(enlace, { errorCorrectionLevel: 'M' }).modules;
+  const lleno = (x, y) => x >= 0 && y >= 0 && x < n && y < n && !!data[y * n + x];
+  const lados = new Map(), pon = (x, y, a, b) => { const k = x + ',' + y; if (!lados.has(k)) lados.set(k, []); lados.get(k).push([a, b]); };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (lleno(x, y)) {
+    if (!lleno(x, y - 1)) pon(x, y, x + 1, y);
+    if (!lleno(x + 1, y)) pon(x + 1, y, x + 1, y + 1);
+    if (!lleno(x, y + 1)) pon(x + 1, y + 1, x, y + 1);
+    if (!lleno(x - 1, y)) pon(x, y + 1, x, y);
+  }
+  let d = '';
+  while (lados.size) {
+    const inicio = lados.keys().next().value;
+    let [x, y] = inicio.split(',').map(Number), dx = 0, dy = 0;
+    const puntos = [];
+    do {
+      const k = x + ',' + y, op = lados.get(k);
+      // Donde dos cuadros se tocan por la esquina, se da la vuelta sobre el mismo cuadro
+      const i = op.length > 1 && (dx || dy) ? op.findIndex(([a, b]) => a - x === -dy && b - y === dx) : 0;
+      const [[a, b]] = op.splice(Math.max(i, 0), 1);
+      if (!op.length) lados.delete(k);
+      if (a - x !== dx || b - y !== dy) puntos.push(x + ' ' + y);
+      dx = a - x; dy = b - y; x = a; y = b;
+    } while (x + ',' + y !== inicio);
+    d += 'M' + puntos.join('L') + 'Z';
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${mm}mm" height="${mm}mm" viewBox="0 0 ${n} ${n}"><path fill="#000000" fill-rule="evenodd" d="${d}"/></svg>`;
+}
 function mensajeDesde(b) {
   const c = b.cancion || {};
   const datos = {
@@ -1278,7 +1308,7 @@ async function api(req, res, url) {
     if (i < 0) return send(res, 404, { error: 'Ese mensaje ya no existe.' });
     if (m === 'GET' && mm[2]) {
       const enlace = origen(req) + '/m/' + db.mensajes[i].codigo;
-      return send(res, 200, { enlace, svg: await QRCode.toString(enlace, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' }) });
+      return send(res, 200, { enlace, svg: qrRelleno(enlace) });
     }
     if (m === 'PUT' && !mm[2]) {
       const { datos, error } = mensajeDesde(await readBody(req));
